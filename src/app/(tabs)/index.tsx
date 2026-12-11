@@ -1,11 +1,18 @@
 import { router } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 
 import { isDeloadWeek } from '@/domain/progression';
-import { effectiveSession, nextSessionIndex, planWeek, useStore } from '@/state/store';
+import { effectiveSession, loggedSets, logFromActive, nextSessionIndex, planWeek, useStore } from '@/state/store';
 import { Button, Card, Icon, Label, Notice, Row, Screen, Text } from '@/ui/kit';
 import { goalLabel, SessionCard, WEEKDAYS } from '@/ui/plan-view';
 import { C, S } from '@/ui/theme';
+
+function ago(iso: string) {
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 60) return `${Math.max(1, min)} phút trước`;
+  if (min < 48 * 60) return `${Math.round(min / 60)} giờ trước`;
+  return `${Math.round(min / 1440)} ngày trước`;
+}
 
 function greeting() {
   const h = new Date().getHours();
@@ -16,9 +23,26 @@ export default function Today() {
   const plan = useStore((s) => s.plan)!;
   const logs = useStore((s) => s.logs);
   const overrides = useStore((s) => s.overrides);
+  const stored = useStore((s) => s.active);
+  const finishWorkout = useStore((s) => s.finishWorkout);
+  const clearActive = useStore((s) => s.clearActive);
   const week = planWeek(plan);
   const idx = nextSessionIndex(plan, logs);
   const session = effectiveSession(plan.sessions[idx], overrides, week);
+  const active = stored && stored.planId === plan.id && plan.sessions[stored.sessionIndex] ? stored : undefined;
+  const activeSession = active ? effectiveSession(plan.sessions[active.sessionIndex], overrides, week) : undefined;
+  const activeSets = active ? loggedSets(active) : 0;
+  const openWorkout = (i: number) => router.push({ pathname: '/workout/[index]', params: { index: String(i) } });
+  const saveActivePart = () => {
+    if (!active || !activeSession) return;
+    const s = finishWorkout(logFromActive(active), activeSession);
+    Alert.alert('Đã lưu buổi tập', s.length ? s.map((x) => x.message).join('\n') : 'Các hiệp đã tập được tính vào tiến độ.');
+  };
+  const dropActive = () =>
+    Alert.alert('Bỏ buổi tập dở?', 'Các hiệp đã ghi của buổi này sẽ bị xóa.', [
+      { text: 'Giữ lại', style: 'cancel' },
+      { text: 'Bỏ', style: 'destructive', onPress: clearActive },
+    ]);
 
   const weekStart = new Date();
   weekStart.setHours(0, 0, 0, 0);
@@ -86,9 +110,21 @@ export default function Today() {
       )}
       {!plannedToday && <Notice>Hôm nay là ngày nghỉ theo lịch. Đi bộ nhẹ 20-30 phút hoặc giãn cơ là đủ. Muốn tập thì vẫn bắt đầu được.</Notice>}
 
+      {active && activeSession && (
+        <Notice tone="warn">
+          <Text v="h3">Bạn đang tập dở buổi {activeSession.title}</Text>
+          <Text v="small">{`Đã ghi ${activeSets} hiệp, dừng lại ${ago(active.updatedAt)}.`}</Text>
+          <Button title="Tập tiếp" icon="play" onPress={() => openWorkout(active.sessionIndex)} style={{ marginTop: S.sm }} />
+          <Row gap={S.sm}>
+            {activeSets > 0 && <Button title="Lưu phần đã tập" kind="secondary" onPress={saveActivePart} style={{ flex: 1 }} />}
+            <Button title="Bỏ buổi này" kind="ghost" onPress={dropActive} style={{ flex: 1 }} />
+          </Row>
+        </Notice>
+      )}
+
       <Label>Buổi tiếp theo</Label>
-      <SessionCard session={session} onStart={() => router.push({ pathname: '/workout/[index]', params: { index: String(idx) } })} />
-      <Button title="Bắt đầu buổi tập" icon="play" onPress={() => router.push({ pathname: '/workout/[index]', params: { index: String(idx) } })} />
+      <SessionCard session={session} onStart={() => openWorkout(idx)} />
+      {active?.sessionIndex !== idx && <Button title="Bắt đầu buổi tập" icon="play" onPress={() => openWorkout(idx)} />}
     </Screen>
   );
 }

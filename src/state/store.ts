@@ -6,7 +6,11 @@ import type { ChatMessage, ProviderId } from '@/ai/providers';
 import { deriveConstraints } from '@/domain/engine';
 import type { ProfileDraft } from '@/domain/intent';
 import { deloadSets, isDeloadWeek, suggestNext, type ProgressSuggestion } from '@/domain/progression';
+import type { ActiveWorkout } from '@/domain/active';
+import { DEFAULT_REMINDER, type Reminder } from '@/domain/reminders';
 import type { BodyMeasure, Plan, Prescription, Profile, Session, WorkoutLog } from '@/domain/types';
+
+export { loggedSets, logFromActive, type ActiveWorkout } from '@/domain/active';
 
 interface State {
   profile?: Profile;
@@ -19,6 +23,8 @@ interface State {
   measures: BodyMeasure[];
   chat: ChatMessage[];
   ai: { provider: ProviderId; model: string };
+  active?: ActiveWorkout;
+  reminder: Reminder;
 
   setDraft: (draft: ProfileDraft, goalText?: string) => void;
   setProfileAndPlan: (profile: Profile, plan: Plan) => void;
@@ -26,6 +32,9 @@ interface State {
   addMeasure: (m: BodyMeasure) => void;
   setChat: (chat: ChatMessage[]) => void;
   setAi: (ai: State['ai']) => void;
+  saveActive: (a: ActiveWorkout) => void;
+  clearActive: () => void;
+  setReminder: (r: Reminder) => void;
   reset: () => void;
 }
 
@@ -39,6 +48,8 @@ const initial = {
   measures: [],
   chat: [],
   ai: { provider: 'none' as ProviderId, model: '' },
+  active: undefined,
+  reminder: DEFAULT_REMINDER,
 };
 
 export const useStore = create<State>()(
@@ -46,7 +57,7 @@ export const useStore = create<State>()(
     (set, get) => ({
       ...initial,
       setDraft: (draft, goalText) => set({ draft, goalText: goalText ?? get().goalText }),
-      setProfileAndPlan: (profile, plan) => set({ profile, plan, overrides: {} }),
+      setProfileAndPlan: (profile, plan) => set({ profile, plan, overrides: {}, active: undefined }),
       finishWorkout: (log, session) => {
         const { profile, overrides } = get();
         const suggestions: ProgressSuggestion[] = [];
@@ -63,12 +74,15 @@ export const useStore = create<State>()(
             next[`${session.id}#${i}`] = s.next;
           });
         }
-        set({ logs: [...get().logs, log], overrides: next });
+        set({ logs: [...get().logs, log], overrides: next, active: undefined });
         return suggestions;
       },
       addMeasure: (m) => set({ measures: [...get().measures, m].sort((a, b) => a.date.localeCompare(b.date)) }),
       setChat: (chat) => set({ chat: chat.slice(-60) }),
       setAi: (ai) => set({ ai }),
+      saveActive: (active) => set({ active }),
+      clearActive: () => set({ active: undefined }),
+      setReminder: (reminder) => set({ reminder }),
       reset: () => set({ ...initial }),
     }),
     { name: 'herofit-v1', storage: createJSONStorage(() => Storage), version: 1 },
@@ -103,3 +117,4 @@ export function nextSessionIndex(plan: Plan, logs: WorkoutLog[]): number {
   const done = logs.filter((l) => l.sessionId.startsWith(plan.id)).length;
   return done % plan.sessions.length;
 }
+

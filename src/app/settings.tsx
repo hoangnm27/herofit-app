@@ -5,6 +5,9 @@ import { Alert, Linking, Pressable, TextInput } from 'react-native';
 import { DEFAULT_MODELS, listModels, type ProviderId } from '@/ai/providers';
 import { EXERCISES } from '@/domain/catalog';
 import { LABELS } from '@/domain/intent';
+import { fmtTime } from '@/domain/reminders';
+import { askNotificationPermission, sendTestReminder } from '@/notify/reminders';
+import { applyBackup, describeBackup, exportBackup, pickBackup } from '@/state/backup-io';
 import { loadApiKey, saveApiKey } from '@/state/secrets';
 import { useStore } from '@/state/store';
 import { Button, Card, Chip, Icon, Label, Notice, Row, Screen, Text, Wrap } from '@/ui/kit';
@@ -26,6 +29,10 @@ const PROVIDERS: { id: ProviderId; name: string; note: string; keyUrl?: string }
   },
 ];
 
+const REMINDER_TIMES = [
+  [6, 0], [7, 0], [12, 0], [17, 0], [18, 0], [19, 0], [20, 0], [21, 0],
+] as const;
+
 const inputStyle = { backgroundColor: C.surface2, color: C.text, borderRadius: R.md, padding: S.md, fontSize: 15 } as const;
 
 export default function Settings() {
@@ -33,6 +40,48 @@ export default function Settings() {
   const setAi = useStore((s) => s.setAi);
   const profile = useStore((s) => s.profile);
   const reset = useStore((s) => s.reset);
+  const reminder = useStore((s) => s.reminder);
+  const setReminder = useStore((s) => s.setReminder);
+  const plan = useStore((s) => s.plan);
+  const [reminderNote, setReminderNote] = useState<{ ok: boolean; text: string }>();
+  const [backupNote, setBackupNote] = useState<{ tone: 'good' | 'bad'; text: string }>();
+
+  const doExport = async () => {
+    setBackupNote(undefined);
+    try {
+      await exportBackup();
+    } catch (e) {
+      setBackupNote({ tone: 'bad', text: e instanceof Error ? e.message : 'Không xuất được file.' });
+    }
+  };
+  const doRestore = async () => {
+    setBackupNote(undefined);
+    try {
+      const b = await pickBackup();
+      if (!b) return;
+      Alert.alert('Khôi phục dữ liệu?', `${describeBackup(b)}\n\nDữ liệu hiện tại trên máy sẽ bị thay thế.`, [
+        { text: 'Hủy', style: 'cancel' },
+        {
+          text: 'Khôi phục',
+          onPress: () => {
+            applyBackup(b);
+            setBackupNote({ tone: 'good', text: 'Đã khôi phục. Key AI không nằm trong file sao lưu, nhập lại ở trên nếu cần.' });
+          },
+        },
+      ]);
+    } catch (e) {
+      setBackupNote({ tone: 'bad', text: e instanceof Error ? e.message : 'Không đọc được file.' });
+    }
+  };
+
+  const toggleReminder = async (on: boolean) => {
+    setReminderNote(undefined);
+    if (on && !(await askNotificationPermission())) {
+      setReminderNote({ ok: false, text: 'Bạn chưa cho phép HeroFit gửi thông báo. Mở cài đặt của điện thoại để bật, rồi quay lại đây.' });
+      return;
+    }
+    setReminder({ ...reminder, enabled: on });
+  };
   const [provider, setProvider] = useState<ProviderId>(ai.provider);
   const [model, setModel] = useState(ai.model);
   const [key, setKey] = useState('');
@@ -123,6 +172,61 @@ export default function Settings() {
           </>
         )}
         <Button title="Lưu" onPress={save} disabled={provider !== 'none' && (!key.trim() || !model.trim())} />
+      </Card>
+
+      <Card>
+        <Text v="h3">Nhắc lịch tập</Text>
+        <Text v="small" color={C.muted}>
+          {plan
+            ? `Thông báo vào các ngày tập (${plan.schedule.map((d) => ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'][d]).join(', ')}). Chạy hoàn toàn trên máy, không cần mạng.`
+            : 'Tạo kế hoạch trước để có lịch nhắc.'}
+        </Text>
+        <Wrap>
+          <Chip label="Tắt" selected={!reminder.enabled} onPress={() => toggleReminder(false)} />
+          <Chip label="Bật" selected={reminder.enabled} onPress={() => toggleReminder(true)} />
+        </Wrap>
+        {reminder.enabled && (
+          <>
+            <Label>Giờ nhắc</Label>
+            <Wrap>
+              {REMINDER_TIMES.map(([hour, minute]) => (
+                <Chip
+                  key={`${hour}:${minute}`}
+                  label={fmtTime({ hour, minute })}
+                  selected={reminder.hour === hour && reminder.minute === minute}
+                  onPress={() => setReminder({ ...reminder, hour, minute })}
+                />
+              ))}
+            </Wrap>
+            <Button
+              title="Gửi thử thông báo"
+              kind="ghost"
+              onPress={async () => {
+                const ok = await sendTestReminder();
+                setReminderNote(ok ? { ok: true, text: 'Thông báo thử sẽ đến sau khoảng 5 giây. Thoát ra màn hình chính để thấy.' } : { ok: false, text: 'Bạn chưa cho phép HeroFit gửi thông báo. Mở cài đặt của điện thoại để bật, rồi quay lại đây.' });
+              }}
+            />
+          </>
+        )}
+        {reminderNote && (
+          <Notice tone={reminderNote.ok ? 'good' : 'warn'}>
+            <Text v="small">{reminderNote.text}</Text>
+            {!reminderNote.ok && <Button title="Mở cài đặt điện thoại" kind="secondary" onPress={() => Linking.openSettings()} />}
+          </Notice>
+        )}
+      </Card>
+
+      <Card>
+        <Text v="h3">Sao lưu dữ liệu</Text>
+        <Text v="small" color={C.muted}>
+          Xuất hồ sơ, kế hoạch, lịch sử tập và số đo ra một file để cất vào Drive hoặc Files. Cài lại app thì khôi phục từ file đó. Key AI
+          không nằm trong file.
+        </Text>
+        <Row gap={S.sm}>
+          <Button title="Xuất file" kind="secondary" onPress={doExport} style={{ flex: 1 }} />
+          <Button title="Khôi phục" kind="secondary" onPress={doRestore} style={{ flex: 1 }} />
+        </Row>
+        {backupNote && <Notice tone={backupNote.tone}>{backupNote.text}</Notice>}
       </Card>
 
       {profile && (

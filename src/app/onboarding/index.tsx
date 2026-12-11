@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { Alert, TextInput, View } from 'react-native';
 
 import { extractIntent } from '@/ai/providers';
+import { applyBackup, describeBackup, pickBackup } from '@/state/backup-io';
 import { currentAi } from '@/state/secrets';
 import { useStore } from '@/state/store';
 import { Button, Card, Chip, Icon, Label, Notice, Row, Screen, Text, Wrap } from '@/ui/kit';
@@ -87,6 +88,28 @@ export default function OnboardingStart() {
         onPress={() => {
           setDraft({}, text);
           router.push('/onboarding/profile');
+        }}
+      />
+      <Button
+        title="Khôi phục từ file sao lưu"
+        kind="ghost"
+        onPress={async () => {
+          try {
+            const b = await pickBackup();
+            if (!b) return;
+            Alert.alert('Khôi phục dữ liệu?', describeBackup(b), [
+              { text: 'Hủy', style: 'cancel' },
+              {
+                text: 'Khôi phục',
+                onPress: () => {
+                  applyBackup(b);
+                  if (b.data.plan) router.replace('/(tabs)');
+                },
+              },
+            ]);
+          } catch (e) {
+            Alert.alert('Không khôi phục được', e instanceof Error ? e.message : 'Không đọc được file.');
+          }
         }}
       />
       <Button title="Cài đặt AI" kind="ghost" icon="settings" onPress={() => router.push('/settings')} />

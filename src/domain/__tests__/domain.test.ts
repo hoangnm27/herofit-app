@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { EXERCISES, EXERCISE_BY_ID, getExercise } from '../catalog';
 import { deriveConstraints, generatePlan, suggestEquipment } from '../engine';
 import { missingFields, parseIntentOffline, ProfileDraftSchema } from '../intent';
+import { loggedSets, logFromActive } from '../active';
+import { osWeekday, reminderTriggers } from '../reminders';
+import { backupFileName, makeBackup, parseBackup } from '../backup';
 import { suggestNext } from '../progression';
 import { evaluateScreening } from '../safety';
 import type { Plan, Profile } from '../types';
@@ -199,5 +202,76 @@ describe('progression with one fixed dumbbell', () => {
     const s = suggestNext(push, { exerciseId: 'pushup', sets: [{ reps: 8, pain: true }] }, deriveConstraints({ ...owner, experience: 'intermediate' }));
     expect(s.action).toBe('easier_variant');
     expect(s.next.exerciseId).toBe('knee_pushup');
+  });
+});
+
+describe('interrupted workout', () => {
+  const a = {
+    planId: 'p1',
+    sessionIndex: 0,
+    sessionId: 'p1-s0',
+    step: 7,
+    logs: { db_pullover: [{ reps: 12, rir: 3 }, { reps: 11, rir: 2 }], db_row: [{ reps: 10 }] },
+    elapsedMs: 14 * 60000 + 20000,
+    updatedAt: '2026-12-12T03:00:00.000Z',
+  };
+  it('counts logged sets', () => {
+    expect(loggedSets(a)).toBe(3);
+  });
+  it('turns saved progress into a workout log without the gap', () => {
+    const log = logFromActive(a, new Date('2026-12-12T09:00:00.000Z'));
+    expect(log.sessionId).toBe('p1-s0');
+    expect(log.durationMin).toBe(14);
+    expect(log.exercises).toEqual([
+      { exerciseId: 'db_pullover', sets: [{ reps: 12, rir: 3 }, { reps: 11, rir: 2 }] },
+      { exerciseId: 'db_row', sets: [{ reps: 10 }] },
+    ]);
+  });
+});
+
+describe('training reminders', () => {
+  it('maps plan days (Mon = 0) to OS weekdays (Sun = 1)', () => {
+    expect([0, 1, 2, 3, 4, 5, 6].map(osWeekday)).toEqual([2, 3, 4, 5, 6, 7, 1]);
+  });
+  it('schedules one trigger per training day only when enabled', () => {
+    expect(reminderTriggers([0, 1, 3, 4], { enabled: false, hour: 19, minute: 0 })).toEqual([]);
+    expect(reminderTriggers([4, 0, 0, 6], { enabled: true, hour: 6, minute: 30 })).toEqual([
+      { weekday: 2, hour: 6, minute: 30 },
+      { weekday: 6, hour: 6, minute: 30 },
+      { weekday: 1, hour: 6, minute: 30 },
+    ]);
+  });
+});
+
+describe('backup file', () => {
+  const plan = planOf(owner);
+  const data = {
+    profile: owner,
+    plan,
+    overrides: {},
+    logs: [{ id: 'w-1', sessionId: plan.sessions[0].id, date: '2026-12-11T10:00:00.000Z', durationMin: 40, exercises: [] }],
+    measures: [{ date: '2026-12-11', weightKg: 70 }],
+    chat: [{ role: 'user' as const, text: 'xin chào' }],
+    reminder: { enabled: true, hour: 19, minute: 0 },
+    ai: { provider: 'groq', model: 'qwen/qwen3.8-27b' },
+  };
+  it('round-trips through JSON without any API key', () => {
+    const text = JSON.stringify(makeBackup(data, NOW));
+    expect(text).not.toMatch(/gsk_|AIza|AQ\./);
+    const r = parseBackup(text);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.file.data.plan?.id).toBe(plan.id);
+      expect(r.file.data.logs).toHaveLength(1);
+      expect(r.file.data.reminder).toEqual({ enabled: true, hour: 19, minute: 0 });
+    }
+  });
+  it('rejects other files with a clear reason', () => {
+    expect(parseBackup('not json')).toEqual({ ok: false, reason: 'File không phải JSON hợp lệ.' });
+    expect(parseBackup('{"app":"other"}').ok).toBe(false);
+    expect(parseBackup(JSON.stringify({ app: 'herofit', version: 1, exportedAt: 'x', data: { logs: 'bad' } })).ok).toBe(false);
+  });
+  it('names the file by date', () => {
+    expect(backupFileName(NOW)).toBe('herofit-backup-2026-12-11.json');
   });
 });

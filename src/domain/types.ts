@@ -77,7 +77,8 @@ export interface MediaCredit {
 }
 
 export interface Media {
-  kind: 'video' | 'gif';
+  /** video: mp4 clip; gif: looping animation; image: still photo of the position */
+  kind: 'video' | 'gif' | 'image';
   uri: string;
   credit: MediaCredit;
   /** true when the clip shows a close variant, not the exact move */

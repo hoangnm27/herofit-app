@@ -3,6 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 
+import { syncReminders } from '@/notify/reminders';
 import { useStore } from '@/state/store';
 import { C } from '@/ui/theme';
 
@@ -24,8 +25,22 @@ export function useHydrated() {
   return ready;
 }
 
+/** Keep the OS reminders in line with the plan's training days and the reminder setting. */
+function useReminderSync(ready: boolean) {
+  const reminder = useStore((s) => s.reminder);
+  const schedule = useStore((s) => s.plan?.schedule);
+  const minutes = useStore((s) => (s.plan ? Math.round(s.plan.sessions.reduce((n, x) => n + x.estMinutes, 0) / s.plan.sessions.length) : 30));
+  const days = schedule?.join(',') ?? '';
+  useEffect(() => {
+    if (!ready) return;
+    syncReminders(schedule ?? [], schedule ? reminder : { ...reminder, enabled: false }, minutes).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, days, reminder.enabled, reminder.hour, reminder.minute, minutes]);
+}
+
 export default function RootLayout() {
   const ready = useHydrated();
+  useReminderSync(ready);
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
   }, [ready]);

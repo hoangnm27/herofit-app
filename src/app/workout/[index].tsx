@@ -89,22 +89,45 @@ export default function Workout() {
   const plan = useStore((s) => s.plan)!;
   const overrides = useStore((s) => s.overrides);
   const finishWorkout = useStore((s) => s.finishWorkout);
+  const saveActive = useStore((s) => s.saveActive);
+  const clearActive = useStore((s) => s.clearActive);
   const session = useMemo(
     () => effectiveSession(plan.sessions[Number(index) || 0], overrides, planWeek(plan)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [index],
   );
   const steps = useMemo(() => buildSteps(session.blocks), [session]);
-  const [startedAt] = useState(() => Date.now());
+  // Pick up a workout that was interrupted (app killed, phone restarted) at the step it reached.
+  const [resume] = useState(() => {
+    const a = useStore.getState().active;
+    return a && a.planId === plan.id && a.sessionId === session.id ? a : undefined;
+  });
+  const [startedAt] = useState(() => Date.now() - (resume?.elapsedMs ?? 0));
   const [doneMinutes, setDoneMinutes] = useState(0);
 
-  const [i, setI] = useState(0);
-  const [logs, setLogs] = useState<Record<string, SetLog[]>>({});
+  const [i, setI] = useState(() => Math.min(resume?.step ?? 0, steps.length));
+  const [logs, setLogs] = useState<Record<string, SetLog[]>>(() => resume?.logs ?? {});
   const [summary, setSummary] = useState<ProgressSuggestion[] | null>(null);
   const [showStop, setShowStop] = useState(false);
 
   const step = steps[i];
   const finished = i >= steps.length;
+
+  // Save after every step. Nothing is saved before the first step is done, so opening and
+  // closing a workout leaves no trace.
+  useEffect(() => {
+    if (summary || i === 0) return;
+    saveActive({
+      planId: plan.id,
+      sessionIndex: Number(index) || 0,
+      sessionId: session.id,
+      step: i,
+      logs,
+      elapsedMs: Date.now() - startedAt,
+      updatedAt: new Date().toISOString(),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [i, logs, summary]);
 
   const next = () => setI((x) => x + 1);
   const logSet = (exerciseId: string, entry: SetLog) =>
@@ -133,7 +156,14 @@ export default function Workout() {
     if (Object.keys(logs).length === 0) {
       Alert.alert('Thoát buổi tập?', 'Chưa có hiệp nào được ghi, buổi này sẽ không được tính.', [
         { text: 'Tập tiếp', style: 'cancel' },
-        { text: 'Thoát', style: 'destructive', onPress: () => router.back() },
+        {
+          text: 'Thoát',
+          style: 'destructive',
+          onPress: () => {
+            clearActive();
+            router.back();
+          },
+        },
       ]);
       return;
     }

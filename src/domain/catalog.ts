@@ -3,6 +3,8 @@ import type { Exercise, Media } from './types';
 // Media licences were read from the source APIs on 2026-12-11:
 // - wger.de exercise videos: CC BY-SA 4.0, author "Goulart" (https://wger.de/api/v2/video/)
 // - Wikimedia Commons, Category:Fitness_animations: per-file licence shown below
+// - Wikimedia Commons yoga and stretch photos (read 2026-12-12): per-file licence shown below; CDC
+//   "strength training for older adults" drawings are US government works in the public domain
 // Clips marked `approximate` show a close variant (for example a two-arm version of a one-arm move).
 
 const wger = (path: string, approximate = false): Media => ({
@@ -23,6 +25,21 @@ const commons = (path: string, author: string, license: string, approximate = fa
   approximate,
 });
 
+/** Still photo from Commons, served as a ~960 px thumbnail when the original is larger. */
+const photo = (path: string, author: string, license: string, width: number, approximate = false): Media => {
+  const file = path.split('/').pop() ?? '';
+  return {
+    kind: 'image',
+    uri:
+      width > 960
+        ? `https://upload.wikimedia.org/wikipedia/commons/thumb/${path}/960px-${file}`
+        : `https://upload.wikimedia.org/wikipedia/commons/${path}`,
+    credit: { author, license, source: `https://commons.wikimedia.org/wiki/File:${decodeURIComponent(file)}` },
+    approximate,
+  };
+};
+
+const CDC = 'CDC (US government)';
 const W = 'Wensceslao';
 const M = {
   pushups: commons('8/8f/Pushups.gif', W, 'CC BY-SA 4.0'),
@@ -55,6 +72,20 @@ const M = {
   dbFly: wger('238/8b5935a2-0cfb-4579-9e8f-40b6218d1d25.MP4'),
   dbBench: wger('75/80b9ff28-2c65-4c3d-8dfd-ed573ed60d2c.MP4'),
   inclineDb: wger('537/e8987644-a057-43e4-a404-b9794dfe23ad.mp4'),
+  rdl: wger('507/b683ff23-5eb7-4631-bd82-12ca7cd61165.mp4', true),
+  bridge: photo('8/8c/Dvipada_pitham.jpg', 'Joseph RENGER', 'CC BY-SA 3.0', 645),
+  bridgeApprox: photo('8/8c/Dvipada_pitham.jpg', 'Joseph RENGER', 'CC BY-SA 3.0', 645, true),
+  cobra: photo('a/ae/Bhujangasana_Yoga-Asana_Nina-Mel.jpg', 'Kennguru', 'CC BY 3.0', 979),
+  forwardFold: photo('d/dc/Paschimottanasana.jpg', 'Joseph RENGER', 'CC BY-SA 3.0', 884),
+  lowLunge: photo('d/d3/Low_Lunge.jpg', 'BameSanah88', 'CC BY-SA 4.0', 1124),
+  downDog: photo('5/57/Downward-Facing-Dog.JPG', 'Iveto', 'CC BY 3.0', 2793),
+  warrior2: photo('1/1d/Virabhadrasana_II_-_Warrior_II_Pose.jpg', 'lululemon athletica', 'CC BY 2.0', 2000),
+  tree: photo('4/4d/Kavya_-_Vrikshasan.jpg', 'LYUkavyat3008', 'CC BY 4.0', 2448),
+  catCow: photo('4/48/Yoga_at_Your_Park_-_Bidalasana.jpg', "Mary O'Neill", 'Public domain', 2074),
+  child: photo('0/0b/Balasana.JPG', 'Iveto', 'CC BY-SA 4.0', 1737),
+  mountain: photo('6/6f/Tadasana_Yoga-Asana_Nina-Mel.jpg', 'Kennguru', 'CC BY 3.0', 800),
+  chestStretch: commons('4/41/Chest_stretch-CDC_strength_training_for_older_adults.gif', CDC, 'Public domain', true),
+  proneExt: commons('2/2f/Floor_back_extensions-CDC_strength_training_for_older_adults.gif', CDC, 'Public domain', true),
 };
 
 type Def = Omit<Exercise, 'requires' | 'stresses' | 'impact' | 'mode' | 'minAge' | 'mistakes'> &
@@ -78,7 +109,7 @@ export const EXERCISES: Exercise[] = [
     cues: ['Duỗi thẳng tay sang hai bên', 'Xoay vòng nhỏ rồi lớn dần', 'Đổi chiều sau nửa thời gian'],
   }),
   ex({
-    id: 'cat_cow', name: { vi: 'Mèo - bò', en: 'Cat-cow' }, disciplines: ['mobility', 'yoga', 'kids'],
+    id: 'cat_cow', media: [M.catCow], name: { vi: 'Mèo - bò', en: 'Cat-cow' }, disciplines: ['mobility', 'yoga', 'kids'],
     pattern: 'mobility', primary: ['mobility'], secondary: ['lower_back'], difficulty: 1, minAge: 5, mode: 'time',
     cues: ['Chống tay dưới vai, gối dưới hông', 'Hít vào: võng lưng xuống, ngẩng đầu', 'Thở ra: cong lưng lên, cúi đầu'],
   }),
@@ -263,14 +294,14 @@ export const EXERCISES: Exercise[] = [
     cues: ['Móc dây ngang ngực hoặc vòng qua bàn chân', 'Kéo khuỷu về sau, ép bả vai'],
   }),
   ex({
-    id: 'prone_ytw', name: { vi: 'Nằm sấp Y-T-W', en: 'Prone Y-T-W raise' }, disciplines: ['strength', 'mobility', 'kids'],
+    id: 'prone_ytw', media: [M.proneExt], name: { vi: 'Nằm sấp Y-T-W', en: 'Prone Y-T-W raise' }, disciplines: ['strength', 'mobility', 'kids'],
     pattern: 'rear_delt', primary: ['rear_delts', 'upper_back'], difficulty: 1, minAge: 7,
     cues: ['Nằm sấp, trán chạm khăn', 'Nâng tay thành chữ Y, rồi T, rồi W', 'Ép bả vai, không nhún vai'],
   }),
 
   // ---------- Vertical pull (lats: the width of the V) ----------
   ex({
-    id: 'prone_lat_pull', name: { vi: 'Kéo xô nằm sấp', en: 'Prone lat pull (floor)' },
+    id: 'prone_lat_pull', media: [M.proneExt], name: { vi: 'Kéo xô nằm sấp', en: 'Prone lat pull (floor)' },
     disciplines: ['calisthenics', 'strength'], pattern: 'v_pull', primary: ['lats', 'upper_back'], difficulty: 1, minAge: 8,
     cues: ['Nằm sấp, duỗi tay qua đầu', 'Nhấc tay khỏi sàn, kéo khuỷu xuống sườn như kéo xà', 'Giữ 1-2 giây ở cuối'],
   }),
@@ -442,13 +473,13 @@ export const EXERCISES: Exercise[] = [
     easier: 'split_squat',
   }),
   ex({
-    id: 'glute_bridge', name: { vi: 'Cầu mông', en: 'Glute bridge' }, disciplines: ['strength', 'kids', 'yoga'], pattern: 'hinge',
+    id: 'glute_bridge', media: [M.bridge], name: { vi: 'Cầu mông', en: 'Glute bridge' }, disciplines: ['strength', 'kids', 'yoga'], pattern: 'hinge',
     primary: ['glutes'], secondary: ['hamstrings'], difficulty: 1, minAge: 5, supine: true,
     cues: ['Nằm ngửa, gối co, gót gần mông', 'Đẩy hông lên đến khi vai - hông - gối thẳng hàng', 'Siết mông 1 giây'],
     harder: 'single_leg_bridge',
   }),
   ex({
-    id: 'single_leg_bridge', name: { vi: 'Cầu mông 1 chân', en: 'Single-leg glute bridge' }, disciplines: ['strength'],
+    id: 'single_leg_bridge', media: [M.bridgeApprox], name: { vi: 'Cầu mông 1 chân', en: 'Single-leg glute bridge' }, disciplines: ['strength'],
     pattern: 'hinge', primary: ['glutes', 'hamstrings'], unilateral: true, difficulty: 2, minAge: 10, supine: true,
     cues: ['Một chân duỗi thẳng', 'Đẩy hông lên bằng gót chân còn lại', 'Hông không lệch'], easier: 'glute_bridge',
   }),
@@ -459,7 +490,7 @@ export const EXERCISES: Exercise[] = [
     cues: ['Tay đặt trên hông', 'Đẩy hông ra sau, lưng thẳng', 'Đứng lên bằng cách đẩy hông ra trước'],
   }),
   ex({
-    id: 'db_rdl', name: { vi: 'Romanian deadlift tạ đơn', en: 'Dumbbell Romanian deadlift' }, disciplines: ['strength'],
+    id: 'db_rdl', media: [M.rdl], name: { vi: 'Romanian deadlift tạ đơn', en: 'Dumbbell Romanian deadlift' }, disciplines: ['strength'],
     pattern: 'hinge', primary: ['hamstrings', 'glutes'], secondary: ['lower_back'], requires: ['dumbbell'], difficulty: 2,
     stresses: ['lower_back'],
     cues: ['Hai tay giữ tạ trước đùi', 'Đẩy hông ra sau, tạ trượt sát chân', 'Dừng khi thấy căng sau đùi, lưng luôn thẳng'],
@@ -545,27 +576,27 @@ export const EXERCISES: Exercise[] = [
 
   // ---------- Yoga ----------
   ex({
-    id: 'mountain_pose', name: { vi: 'Tư thế núi', en: 'Mountain pose' }, disciplines: ['yoga', 'kids'], pattern: 'yoga_pose',
+    id: 'mountain_pose', media: [M.mountain], name: { vi: 'Tư thế núi', en: 'Mountain pose' }, disciplines: ['yoga', 'kids'], pattern: 'yoga_pose',
     primary: ['mobility'], difficulty: 1, minAge: 5, mode: 'time',
     cues: ['Đứng thẳng, dồn đều trọng lượng', 'Vai thả lỏng, thở chậm'],
   }),
   ex({
-    id: 'child_pose', name: { vi: 'Tư thế em bé', en: "Child's pose" }, disciplines: ['yoga', 'mobility', 'kids'],
+    id: 'child_pose', media: [M.child], name: { vi: 'Tư thế em bé', en: "Child's pose" }, disciplines: ['yoga', 'mobility', 'kids'],
     pattern: 'yoga_pose', primary: ['mobility', 'lower_back'], difficulty: 1, minAge: 5, mode: 'time', stresses: ['knee'],
     cues: ['Ngồi trên gót, trán chạm sàn', 'Duỗi tay ra trước', 'Thở sâu vào lưng'],
   }),
   ex({
-    id: 'downward_dog', name: { vi: 'Chó úp mặt', en: 'Downward dog' }, disciplines: ['yoga', 'mobility'], pattern: 'yoga_pose',
+    id: 'downward_dog', media: [M.downDog], name: { vi: 'Chó úp mặt', en: 'Downward dog' }, disciplines: ['yoga', 'mobility'], pattern: 'yoga_pose',
     primary: ['mobility', 'hamstrings'], secondary: ['front_delts'], difficulty: 2, minAge: 7, mode: 'time',
     stresses: ['wrist', 'shoulder'], cues: ['Hông đẩy lên cao', 'Gối có thể hơi cong', 'Đẩy sàn ra xa bằng bàn tay'],
   }),
   ex({
-    id: 'cobra', name: { vi: 'Rắn hổ mang', en: 'Cobra' }, disciplines: ['yoga', 'mobility'], pattern: 'yoga_pose',
+    id: 'cobra', media: [M.cobra], name: { vi: 'Rắn hổ mang', en: 'Cobra' }, disciplines: ['yoga', 'mobility'], pattern: 'yoga_pose',
     primary: ['mobility', 'lower_back'], difficulty: 1, minAge: 7, mode: 'time', stresses: ['lower_back'],
     cues: ['Nằm sấp, tay dưới vai', 'Nâng ngực lên nhẹ, khuỷu vẫn cong', 'Không ép lưng dưới'],
   }),
   ex({
-    id: 'warrior_two', name: { vi: 'Chiến binh 2', en: 'Warrior II' }, disciplines: ['yoga'], pattern: 'yoga_pose',
+    id: 'warrior_two', media: [M.warrior2], name: { vi: 'Chiến binh 2', en: 'Warrior II' }, disciplines: ['yoga'], pattern: 'yoga_pose',
     primary: ['quads', 'mobility'], difficulty: 2, minAge: 7, mode: 'time', stresses: ['knee', 'hip'],
     cues: ['Chân dang rộng, gối trước gập 90 độ', 'Tay duỗi ngang vai', 'Nhìn qua tay trước'],
   }),
@@ -575,17 +606,17 @@ export const EXERCISES: Exercise[] = [
     cues: ['Ngồi như trên một chiếc ghế tưởng tượng', 'Tay giơ cao', 'Trọng lượng dồn về gót'],
   }),
   ex({
-    id: 'tree_pose', name: { vi: 'Tư thế cái cây', en: 'Tree pose' }, disciplines: ['yoga', 'kids'], pattern: 'balance',
+    id: 'tree_pose', media: [M.tree], name: { vi: 'Tư thế cái cây', en: 'Tree pose' }, disciplines: ['yoga', 'kids'], pattern: 'balance',
     primary: ['mobility'], unilateral: true, difficulty: 1, minAge: 5, mode: 'time',
     cues: ['Đặt bàn chân lên bắp chân hoặc đùi trong, không đặt lên gối', 'Tay chắp trước ngực', 'Nhìn một điểm cố định'],
   }),
   ex({
-    id: 'bridge_pose', name: { vi: 'Tư thế cây cầu', en: 'Bridge pose' }, disciplines: ['yoga'], pattern: 'yoga_pose',
+    id: 'bridge_pose', media: [M.bridge], name: { vi: 'Tư thế cây cầu', en: 'Bridge pose' }, disciplines: ['yoga'], pattern: 'yoga_pose',
     primary: ['glutes', 'mobility'], difficulty: 1, minAge: 7, mode: 'time', supine: true,
     cues: ['Nằm ngửa, đẩy hông lên', 'Đan tay dưới lưng', 'Thở đều'],
   }),
   ex({
-    id: 'seated_forward_fold', name: { vi: 'Ngồi gập người', en: 'Seated forward fold' }, disciplines: ['yoga', 'mobility'],
+    id: 'seated_forward_fold', media: [M.forwardFold], name: { vi: 'Ngồi gập người', en: 'Seated forward fold' }, disciplines: ['yoga', 'mobility'],
     pattern: 'yoga_pose', primary: ['hamstrings', 'mobility'], difficulty: 1, minAge: 5, mode: 'time', stresses: ['lower_back'],
     cues: ['Ngồi duỗi chân, gối có thể hơi cong', 'Gập từ hông, không gù lưng', 'Không ép quá mức đau'],
   }),
@@ -595,12 +626,12 @@ export const EXERCISES: Exercise[] = [
     cues: ['Nằm ngửa, gối gập sang một bên', 'Vai giữ trên sàn', 'Đổi bên'],
   }),
   ex({
-    id: 'low_lunge_stretch', name: { vi: 'Giãn cơ hông trước', en: 'Low lunge hip flexor stretch' },
+    id: 'low_lunge_stretch', media: [M.lowLunge], name: { vi: 'Giãn cơ hông trước', en: 'Low lunge hip flexor stretch' },
     disciplines: ['yoga', 'mobility'], pattern: 'yoga_pose', primary: ['mobility'], difficulty: 1, minAge: 7, mode: 'time',
     stresses: ['knee'], cues: ['Gối sau đặt trên đệm', 'Đẩy hông nhẹ về trước', 'Siết mông bên chân sau'],
   }),
   ex({
-    id: 'doorway_chest_stretch', name: { vi: 'Giãn ngực ở khung cửa', en: 'Doorway chest stretch' }, disciplines: ['mobility'],
+    id: 'doorway_chest_stretch', media: [M.chestStretch], name: { vi: 'Giãn ngực ở khung cửa', en: 'Doorway chest stretch' }, disciplines: ['mobility'],
     pattern: 'mobility', primary: ['mobility', 'chest'], difficulty: 1, minAge: 8, mode: 'time', stresses: ['shoulder'],
     cues: ['Cẳng tay đặt lên khung cửa ngang vai', 'Bước nhẹ về trước đến khi căng ngực', 'Không được đau'],
   }),
