@@ -1,0 +1,61 @@
+# Builds WebDriverAgent (appium) for a real iPhone, unsigned, with the XCTest frameworks embedded.
+# Used only to drive the personal test iPhone from Windows (go-ios runwda). Sign it with Impactor.
+# Why not appium's release zip: it ships without Runner.app/Frameworks, and on the iPhone 11
+# (iOS 27.2.1) runwda failed with "Failed to load the test bundle (Error code: 103)" (2026-12-11).
+name: WDA unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      wda_ref:
+        description: appium/WebDriverAgent tag
+        default: v16.15.3
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout WebDriverAgent
+        run: git clone --depth 1 --branch "${{ inputs.wda_ref }}" https://github.com/appium/WebDriverAgent.git wda
+
+      - name: Build for testing (unsigned)
+        working-directory: wda
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project WebDriverAgent.xcodeproj \
+            -scheme WebDriverAgentRunner \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -n 30
+
+      - name: Embed XCTest frameworks if Xcode left them out
+        run: |
+          APP="wda/dd/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app"
+          PLATFORM="$(xcrun --sdk iphoneos --show-sdk-platform-path)/Developer"
+          mkdir -p "$APP/Frameworks"
+          for f in XCTest XCTestCore XCUIAutomation XCTAutomationSupport XCUnit Testing; do
+            src="$PLATFORM/Library/Frameworks/$f.framework"
+            [ -d "$src" ] || src="$PLATFORM/Library/PrivateFrameworks/$f.framework"
+            if [ -d "$src" ] && [ ! -d "$APP/Frameworks/$f.framework" ]; then cp -R "$src" "$APP/Frameworks/"; fi
+          done
+          for l in libXCTestSwiftSupport.dylib libXCTestBundleInject.dylib; do
+            if [ -f "$PLATFORM/usr/lib/$l" ] && [ ! -f "$APP/Frameworks/$l" ]; then cp "$PLATFORM/usr/lib/$l" "$APP/Frameworks/"; fi
+          done
+          echo "Runner.app/Frameworks:"; ls "$APP/Frameworks"
+          echo "xctest Frameworks:"; ls "$APP/PlugIns/WebDriverAgentRunner.xctest/Frameworks" || true
+
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R wda/dd/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app Payload/
+          find Payload -name '_CodeSignature' -type d -prune -exec rm -rf {} +
+          zip -qry WebDriverAgentRunner-unsigned.ipa Payload
+          ls -la WebDriverAgentRunner-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WebDriverAgentRunner-unsigned-ipa
+          path: WebDriverAgentRunner-unsigned.ipa
+          retention-days: 14
