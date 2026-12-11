@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
+import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import type { Exercise, Media } from '@/domain/types';
 import { Icon, Row, Text } from './kit';
@@ -14,7 +15,30 @@ function Video({ media }: { media: Media }) {
     p.muted = true;
     p.play();
   });
-  return <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="contain" nativeControls={false} />;
+  // First play streams a 1080p clip (about 10 s on mobile data, measured 2026-12-11): show progress,
+  // not a black box.
+  const { status } = useEvent(player, 'statusChange', { status: player.status });
+  return (
+    <View style={{ flex: 1 }}>
+      <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="contain" nativeControls={false} />
+      {status !== 'readyToPlay' && (
+        <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: S.sm }}>
+          {status === 'error' ? (
+            <Text v="small" color={C.muted}>
+              Không tải được video. Kiểm tra mạng rồi thử lại.
+            </Text>
+          ) : (
+            <>
+              <ActivityIndicator color={C.accent} />
+              <Text v="small" color={C.muted}>
+                Đang tải video...
+              </Text>
+            </>
+          )}
+        </View>
+      )}
+    </View>
+  );
 }
 
 /** Looping demo of an exercise, with its licence credit. */

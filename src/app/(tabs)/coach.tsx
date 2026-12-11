@@ -114,7 +114,7 @@ export default function Coach() {
             Coach AI có thể sai. Không dùng thay lời khuyên của bác sĩ.
           </Text>
         </ScrollView>
-        <Row style={{ padding: S.md, paddingBottom: 96, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg }}>
+        <Row style={{ padding: S.md, paddingBottom: Platform.OS === 'ios' ? 96 : S.md, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg }}>
           <TextInput
             value={text}
             onChangeText={setText}

@@ -458,7 +458,7 @@ export function generatePlan(p: Profile, now = new Date()): PlanResult {
     id: planId,
     createdAt: now.toISOString(),
     goal: p.goal,
-    summary: `${sessions.length} buổi/tuần, mỗi buổi khoảng ${Math.round(
+    summary: `${sessions.length} buổi/tuần, trung bình ${Math.round(
       sessions.reduce((s, x) => s + x.estMinutes, 0) / sessions.length,
     )} phút`,
     sessions,

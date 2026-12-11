@@ -111,7 +111,7 @@ export default function Progress() {
 
       <Row gap={S.md}>
         <Card style={{ flex: 1 }}>
-          <Label>Buổi đã tập</Label>
+          <Label>Buổi tập</Label>
           <Text v="h1">{logs.length}</Text>
         </Card>
         <Card style={{ flex: 1 }}>

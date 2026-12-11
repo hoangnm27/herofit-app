@@ -178,7 +178,10 @@ export async function listModels(s: AiSettings): Promise<string[]> {
     const res = await fetch(`${GROQ}/models`, { headers: { Authorization: `Bearer ${s.apiKey}` } });
     const j = await res.json();
     if (!res.ok) throw new AiError(j?.error?.message ?? `HTTP ${res.status}`, res.status);
-    return (j.data ?? []).map((m: any) => String(m.id));
+    // Groq also lists speech, TTS and guard models that cannot chat.
+    return (j.data ?? [])
+      .map((m: any) => String(m.id))
+      .filter((id: string) => !/whisper|tts|guard|orpheus|playai|distil/i.test(id));
   }
   return [];
 }

@@ -30,8 +30,8 @@ export default function Today() {
 
   return (
     <Screen>
-      <Row style={{ justifyContent: 'space-between', marginTop: S.sm }}>
-        <View>
+      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start', marginTop: S.sm }}>
+        <View style={{ flex: 1, marginRight: S.md }}>
           <Text v="small" color={C.muted}>
             {greeting()}
           </Text>

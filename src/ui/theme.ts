@@ -29,5 +29,5 @@ export const T = {
   body: { fontSize: 15, fontWeight: '400' as const, lineHeight: 22 },
   small: { fontSize: 13, fontWeight: '400' as const, lineHeight: 18 },
   label: { fontSize: 12, fontWeight: '700' as const, letterSpacing: 0.6 },
-  num: { fontSize: 44, fontWeight: '800' as const, fontVariant: ['tabular-nums' as const] },
+  num: { fontSize: 44, lineHeight: 54, fontWeight: '800' as const, fontVariant: ['tabular-nums' as const] },
 };

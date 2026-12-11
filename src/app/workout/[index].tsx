@@ -127,7 +127,16 @@ export default function Workout() {
     setSummary(s);
   };
 
-  const quit = () =>
+  const quit = () => {
+    // Nothing logged yet (only warm-up or nothing at all): leave without recording a session,
+    // otherwise an empty visit would count toward the weekly target and the streak.
+    if (Object.keys(logs).length === 0) {
+      Alert.alert('Thoát buổi tập?', 'Chưa có hiệp nào được ghi, buổi này sẽ không được tính.', [
+        { text: 'Tập tiếp', style: 'cancel' },
+        { text: 'Thoát', style: 'destructive', onPress: () => router.back() },
+      ]);
+      return;
+    }
     Alert.alert('Dừng buổi tập?', 'Các hiệp đã tập sẽ được lưu.', [
       { text: 'Tập tiếp', style: 'cancel' },
       {
@@ -139,6 +148,7 @@ export default function Workout() {
         },
       },
     ]);
+  };
 
   if (summary || finished) {
     return (
@@ -209,7 +219,7 @@ function RestStep({ seconds, nextId, onDone }: { seconds: number; nextId?: strin
   return (
     <View style={{ gap: S.lg, alignItems: 'center', marginTop: S.xl }}>
       <Label>Nghỉ</Label>
-      <Text style={[T.num, { fontSize: 72 }]}>{fmt(left)}</Text>
+      <Text style={[T.num, { fontSize: 72, lineHeight: 88 }]}>{fmt(left)}</Text>
       <Row>
         <Button title="+15s" kind="secondary" onPress={() => setLeft((l) => l + 15)} />
         <Button title="Bỏ qua" kind="secondary" icon="next" onPress={onDone} />
@@ -267,7 +277,7 @@ function WorkStep({ step, onDone }: { step: Extract<Step, { kind: 'work' }>; onD
 
       {step.timed ? (
         <View style={{ alignItems: 'center', gap: S.md }}>
-          <Text style={[T.num, { fontSize: 72 }]}>{fmt(left)}</Text>
+          <Text style={[T.num, { fontSize: 72, lineHeight: 88 }]}>{fmt(left)}</Text>
           {step.rx.perSide && <Text v="small" color={C.muted}>Đổi bên ở giữa hiệp</Text>}
           <Row>
             <Button title={running ? 'Tạm dừng' : 'Bắt đầu'} icon={running ? 'pause' : 'play'} onPress={() => setRunning((r) => !r)} />
