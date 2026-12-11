@@ -294,14 +294,14 @@ export const EXERCISES: Exercise[] = [
     cues: ['Móc dây ngang ngực hoặc vòng qua bàn chân', 'Kéo khuỷu về sau, ép bả vai'],
   }),
   ex({
-    id: 'prone_ytw', media: [M.proneExt], name: { vi: 'Nằm sấp Y-T-W', en: 'Prone Y-T-W raise' }, disciplines: ['strength', 'mobility', 'kids'],
+    id: 'prone_ytw', prone: true, media: [M.proneExt], name: { vi: 'Nằm sấp Y-T-W', en: 'Prone Y-T-W raise' }, disciplines: ['strength', 'mobility', 'kids'],
     pattern: 'rear_delt', primary: ['rear_delts', 'upper_back'], difficulty: 1, minAge: 7,
     cues: ['Nằm sấp, trán chạm khăn', 'Nâng tay thành chữ Y, rồi T, rồi W', 'Ép bả vai, không nhún vai'],
   }),
 
   // ---------- Vertical pull (lats: the width of the V) ----------
   ex({
-    id: 'prone_lat_pull', media: [M.proneExt], name: { vi: 'Kéo xô nằm sấp', en: 'Prone lat pull (floor)' },
+    id: 'prone_lat_pull', prone: true, media: [M.proneExt], name: { vi: 'Kéo xô nằm sấp', en: 'Prone lat pull (floor)' },
     disciplines: ['calisthenics', 'strength'], pattern: 'v_pull', primary: ['lats', 'upper_back'], difficulty: 1, minAge: 8,
     cues: ['Nằm sấp, duỗi tay qua đầu', 'Nhấc tay khỏi sàn, kéo khuỷu xuống sườn như kéo xà', 'Giữ 1-2 giây ở cuối'],
   }),
@@ -591,7 +591,7 @@ export const EXERCISES: Exercise[] = [
     stresses: ['wrist', 'shoulder'], cues: ['Hông đẩy lên cao', 'Gối có thể hơi cong', 'Đẩy sàn ra xa bằng bàn tay'],
   }),
   ex({
-    id: 'cobra', media: [M.cobra], name: { vi: 'Rắn hổ mang', en: 'Cobra' }, disciplines: ['yoga', 'mobility'], pattern: 'yoga_pose',
+    id: 'cobra', prone: true, media: [M.cobra], name: { vi: 'Rắn hổ mang', en: 'Cobra' }, disciplines: ['yoga', 'mobility'], pattern: 'yoga_pose',
     primary: ['mobility', 'lower_back'], difficulty: 1, minAge: 7, mode: 'time', stresses: ['lower_back'],
     cues: ['Nằm sấp, tay dưới vai', 'Nâng ngực lên nhẹ, khuỷu vẫn cong', 'Không ép lưng dưới'],
   }),

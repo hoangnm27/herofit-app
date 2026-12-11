@@ -112,6 +112,13 @@ describe('safety rules', () => {
       expect(getExercise(id).impact).not.toBe('high');
     }
   });
+  it('pregnancy leaves out belly-down moves in every block, even with no equipment', () => {
+    const p: Profile = { ...owner, sex: 'female', goal: 'fat_loss', equipment: [], pregnant: true };
+    const ids = planOf(p).sessions.flatMap((s) => s.blocks.flatMap((b) => b.items.map((i) => i.exerciseId)));
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) expect(getExercise(id).prone ?? false).toBe(false);
+    expect(planOf({ ...p, pregnant: false }).sessions.some((s) => s.blocks.some((b) => b.items.some((i) => getExercise(i.exerciseId).prone)))).toBe(true);
+  });
   it('children get age-appropriate play, no external load, and an honest height note', () => {
     const p: Profile = { ...owner, age: 8, goal: 'kids_development', equipment: ['dumbbell', 'pullup_bar'], daysPerWeek: 3, minutesPerSession: 30 };
     const plan = planOf(p);

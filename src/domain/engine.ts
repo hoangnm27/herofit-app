@@ -44,6 +44,7 @@ export interface Constraints {
   targetDifficulty: number;
   allowHighImpact: boolean;
   allowSupine: boolean;
+  allowProne: boolean;
   avoid: Set<string>;
   equipment: Set<Equipment>;
 }
@@ -68,6 +69,7 @@ export function deriveConstraints(p: Profile): Constraints {
     targetDifficulty,
     allowHighImpact: !caution && p.age < 65 && !lowerLimb,
     allowSupine: !p.pregnant,
+    allowProne: !p.pregnant,
     avoid: new Set(p.problemAreas),
     equipment,
   };
@@ -78,6 +80,7 @@ export function isEligible(e: Exercise, c: Constraints): boolean {
   if (e.difficulty > c.maxDifficulty) return false;
   if (e.impact === 'high' && !c.allowHighImpact) return false;
   if (e.supine && !c.allowSupine) return false;
+  if (e.prone && !c.allowProne) return false;
   if (e.stresses.some((s) => c.avoid.has(s))) return false;
   return e.requires.every((r) => c.equipment.has(r));
 }
@@ -430,7 +433,7 @@ export function generatePlan(p: Profile, now = new Date()): PlanResult {
       'Về chiều cao: chưa có bằng chứng tập luyện làm chiều cao trưởng thành vượt mức di truyền. Điều có bằng chứng là vận động 60 phút mỗi ngày, ngủ đủ và ăn đủ chất giúp trẻ phát triển khỏe và có tư thế tốt (WHO 2020).',
     );
   if (p.pregnant)
-    safetyNotes.push('Mang thai: cần bác sĩ sản đồng ý. Không nằm ngửa lâu sau 3 tháng đầu, không bật nhảy, dừng ngay nếu ra máu, chóng mặt, đau bụng (ACOG 2020).');
+    safetyNotes.push('Mang thai: cần bác sĩ sản đồng ý. Không nằm ngửa lâu sau 3 tháng đầu, không nằm sấp, không bật nhảy, dừng ngay nếu ra máu, chóng mặt, đau bụng (ACOG 2020).');
   if (p.age >= 65) safetyNotes.push('Trên 65 tuổi: tập thăng bằng ít nhất 3 buổi mỗi tuần, tập gần tường hoặc ghế để vịn (WHO 2020).');
   if (p.problemAreas.length)
     safetyNotes.push('Đã loại các bài tạo áp lực lên vùng bạn báo đau. Nếu cơn đau kéo dài trên 2 tuần, hãy gặp bác sĩ hoặc chuyên viên vật lý trị liệu.');

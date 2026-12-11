@@ -103,6 +103,8 @@ export interface Exercise {
   impact: 'none' | 'low' | 'high';
   /** lying on the back; limited in pregnancy after the first trimester (ACOG) */
   supine?: boolean;
+  /** lying face down; left out in pregnancy, where the belly takes the body weight */
+  prone?: boolean;
   mode: 'reps' | 'time';
   cues: string[];
   mistakes: string[];
