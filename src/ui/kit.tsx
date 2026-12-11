@@ -1,0 +1,223 @@
+import * as Haptics from 'expo-haptics';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import type { ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text as RNText,
+  View,
+  type StyleProp,
+  type TextProps,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { C, R, S, T } from './theme';
+
+type Variant = keyof typeof T;
+
+export function Text({ v = 'body', color, style, ...rest }: TextProps & { v?: Variant; color?: string }) {
+  return <RNText {...rest} style={[T[v], { color: color ?? C.text }, style]} />;
+}
+
+export function Screen({
+  children,
+  scroll = true,
+  edges = ['top'],
+  padded = true,
+}: {
+  children: ReactNode;
+  scroll?: boolean;
+  edges?: ('top' | 'bottom')[];
+  padded?: boolean;
+}) {
+  const pad = padded ? { padding: S.lg, gap: S.lg } : undefined;
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={edges}>
+      {scroll ? (
+        <ScrollView contentContainerStyle={[pad, { paddingBottom: 120 }]} keyboardShouldPersistTaps="handled">
+          {children}
+        </ScrollView>
+      ) : (
+        <View style={[{ flex: 1 }, pad]}>{children}</View>
+      )}
+    </SafeAreaView>
+  );
+}
+
+export function Card({ children, style, onPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {
+  const body = <View style={[styles.card, style]}>{children}</View>;
+  if (!onPress) return body;
+  return (
+    <Pressable
+      onPress={() => {
+        Haptics.selectionAsync();
+        onPress();
+      }}
+      style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.99 : 1 }] })}>
+      {body}
+    </Pressable>
+  );
+}
+
+export function Button({
+  title,
+  onPress,
+  kind = 'primary',
+  icon,
+  disabled,
+  loading,
+  style,
+}: {
+  title: string;
+  onPress: () => void;
+  kind?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  icon?: IconName;
+  disabled?: boolean;
+  loading?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const bg = { primary: C.accent, secondary: C.surface2, ghost: 'transparent', danger: C.badSoft }[kind];
+  const fg = { primary: '#fff', secondary: C.text, ghost: C.accent, danger: C.bad }[kind];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled || loading}
+      onPress={() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        onPress();
+      }}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.8 : 1 },
+        style,
+      ]}>
+      {loading ? (
+        <ActivityIndicator color={fg} />
+      ) : (
+        <>
+          {icon && <Icon name={icon} size={18} color={fg} />}
+          <Text v="h3" color={fg}>
+            {title}
+          </Text>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress?: () => void }) {
+  return (
+    <Pressable
+      onPress={() => {
+        Haptics.selectionAsync();
+        onPress?.();
+      }}
+      style={[styles.chip, selected && { backgroundColor: C.accentSoft, borderColor: C.accent }]}>
+      <Text v="small" color={selected ? C.accent : C.text} style={{ fontWeight: '600' }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function Row({ children, gap = S.sm, style }: { children: ReactNode; gap?: number; style?: StyleProp<ViewStyle> }) {
+  return <View style={[{ flexDirection: 'row', alignItems: 'center', gap }, style]}>{children}</View>;
+}
+
+export function Wrap({ children, gap = S.sm }: { children: ReactNode; gap?: number }) {
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>{children}</View>;
+}
+
+export function Label({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
+  return (
+    <Text v="label" color={C.muted} style={[{ textTransform: 'uppercase' }, style]}>
+      {children}
+    </Text>
+  );
+}
+
+export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'bad' | 'good'; children: ReactNode }) {
+  const map = {
+    info: [C.surface2, C.info],
+    warn: [C.warnSoft, C.warn],
+    bad: [C.badSoft, C.bad],
+    good: [C.goodSoft, C.good],
+  } as const;
+  const [bg, fg] = map[tone];
+  return (
+    <View style={[styles.notice, { backgroundColor: bg, borderLeftColor: fg }]}>
+      {typeof children === 'string' ? <Text v="small">{children}</Text> : children}
+    </View>
+  );
+}
+
+export function Bar({ value, max, color = C.accent }: { value: number; max: number; color?: string }) {
+  const pct = Math.max(0, Math.min(1, max ? value / max : 0));
+  return (
+    <View style={{ height: 8, backgroundColor: C.surface2, borderRadius: R.pill, overflow: 'hidden' }}>
+      <View style={{ width: `${pct * 100}%`, height: '100%', backgroundColor: color, borderRadius: R.pill }} />
+    </View>
+  );
+}
+
+export type IconName = keyof typeof ICONS;
+
+// SF Symbols on iOS, Material Symbols on Android.
+export const ICONS = {
+  home: { ios: 'flame.fill', android: 'local_fire_department' },
+  plan: { ios: 'calendar', android: 'calendar_month' },
+  library: { ios: 'figure.strengthtraining.traditional', android: 'fitness_center' },
+  progress: { ios: 'chart.line.uptrend.xyaxis', android: 'trending_up' },
+  coach: { ios: 'sparkles', android: 'auto_awesome' },
+  play: { ios: 'play.fill', android: 'play_arrow' },
+  pause: { ios: 'pause.fill', android: 'pause' },
+  check: { ios: 'checkmark', android: 'check' },
+  close: { ios: 'xmark', android: 'close' },
+  next: { ios: 'forward.fill', android: 'skip_next' },
+  timer: { ios: 'timer', android: 'timer' },
+  settings: { ios: 'gearshape.fill', android: 'settings' },
+  info: { ios: 'info.circle', android: 'info' },
+  warning: { ios: 'exclamationmark.triangle.fill', android: 'warning' },
+  send: { ios: 'arrow.up.circle.fill', android: 'send' },
+  mic: { ios: 'mic.fill', android: 'mic' },
+  chevron: { ios: 'chevron.right', android: 'chevron_right' },
+  plus: { ios: 'plus', android: 'add' },
+  heart: { ios: 'heart.fill', android: 'favorite' },
+} as const;
+
+export function Icon({ name, size = 22, color = C.text }: { name: IconName; size?: number; color?: string }) {
+  return (
+    <SymbolView
+      name={ICONS[name] as SymbolViewProps['name']}
+      size={size}
+      tintColor={color}
+      fallback={<RNText style={{ color, fontSize: size * 0.8 }}>*</RNText>}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { backgroundColor: C.surface, borderRadius: R.lg, padding: S.lg, gap: S.sm, borderWidth: 1, borderColor: C.border },
+  button: {
+    minHeight: 52,
+    paddingHorizontal: S.xl,
+    borderRadius: R.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: S.sm,
+  },
+  chip: {
+    paddingHorizontal: S.md,
+    paddingVertical: S.sm,
+    borderRadius: R.pill,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.surface,
+  },
+  notice: { padding: S.md, borderRadius: R.md, borderLeftWidth: 3, gap: S.xs },
+});

@@ -1,0 +1,46 @@
+# Builds an unsigned .ipa on a free GitHub-hosted macOS runner.
+# Sign and install it from Windows with Impactor (free Apple ID, re-sign every 7 days).
+name: iOS unsigned IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Generate the native iOS project
+        run: npx expo prebuild --platform ios --clean --no-install
+
+      - name: Install pods
+        run: cd ios && pod install
+
+      - name: Build Release for device, without signing
+        run: |
+          WS=$(ls -d ios/*.xcworkspace | head -1)
+          SCHEME=$(basename "$WS" .xcworkspace)
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Package .ipa
+        run: |
+          APP=$(ls -d build/Build/Products/Release-iphoneos/*.app | head -1)
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qr HeroFit-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HeroFit-unsigned-ipa
+          path: HeroFit-unsigned.ipa
+          retention-days: 14

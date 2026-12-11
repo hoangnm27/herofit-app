@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest';
+
+import { EXERCISES, EXERCISE_BY_ID, getExercise } from '../catalog';
+import { deriveConstraints, generatePlan, suggestEquipment } from '../engine';
+import { missingFields, parseIntentOffline, ProfileDraftSchema } from '../intent';
+import { suggestNext } from '../progression';
+import { evaluateScreening } from '../safety';
+import type { Plan, Profile } from '../types';
+
+const NOW = new Date('2026-12-11T00:00:00Z');
+const clear = evaluateScreening({}, NOW);
+
+const owner: Profile = {
+  age: 30,
+  sex: 'male',
+  experience: 'beginner',
+  goal: 'vtaper',
+  disciplines: ['strength', 'calisthenics'],
+  equipment: ['dumbbell'],
+  daysPerWeek: 4,
+  minutesPerSession: 45,
+  problemAreas: [],
+  screening: clear,
+};
+
+const planOf = (p: Profile): Plan => {
+  const r = generatePlan(p, NOW);
+  if (!r.ok) throw new Error(r.reason);
+  return r.plan;
+};
+const allMainIds = (plan: Plan) =>
+  plan.sessions.flatMap((s) => s.blocks.flatMap((b) => b.items.map((i) => i.exerciseId)));
+
+describe('catalog integrity', () => {
+  it('has unique ids and valid easier/harder links', () => {
+    expect(new Set(EXERCISES.map((e) => e.id)).size).toBe(EXERCISES.length);
+    for (const e of EXERCISES) {
+      if (e.easier) expect(EXERCISE_BY_ID[e.easier], `${e.id}.easier`).toBeDefined();
+      if (e.harder) expect(EXERCISE_BY_ID[e.harder], `${e.id}.harder`).toBeDefined();
+      expect(e.cues.length, `${e.id} cues`).toBeGreaterThan(0);
+    }
+  });
+  it('credits every media item with a licence', () => {
+    for (const e of EXERCISES)
+      for (const m of e.media ?? []) {
+        expect(m.credit.license).toMatch(/CC|Public domain/);
+        expect(m.uri).toMatch(/^https:\/\//);
+      }
+  });
+});
+
+describe('the owner case: V-shape, one single dumbbell, beginner, 4 x 45 min', () => {
+  const plan = planOf(owner);
+
+  it('builds 4 sessions that fit in 45 minutes', () => {
+    expect(plan.sessions).toHaveLength(4);
+    for (const s of plan.sessions) expect(s.estMinutes).toBeLessThanOrEqual(45);
+  });
+  it('never needs equipment the user does not own', () => {
+    for (const id of allMainIds(plan)) {
+      const req = getExercise(id).requires;
+      expect(req.every((r) => r === 'dumbbell'), `${id} requires ${req}`).toBe(true);
+    }
+  });
+  it('trains lats and side delts every week with enough volume for a V-taper', () => {
+    expect(plan.weeklySets.lats ?? 0).toBeGreaterThanOrEqual(8);
+    expect(plan.weeklySets.side_delts ?? 0).toBeGreaterThanOrEqual(6);
+  });
+  it('keeps beginner work at difficulty 2 or below and 3 reps in reserve', () => {
+    for (const s of plan.sessions)
+      for (const b of s.blocks)
+        for (const rx of b.items) {
+          expect(getExercise(rx.exerciseId).difficulty).toBeLessThanOrEqual(2);
+          if (b.kind === 'main' && rx.rir !== undefined) expect(rx.rir).toBe(3);
+        }
+  });
+  it('suggests a pull-up bar and band because lats lack a vertical pull', () => {
+    const items = suggestEquipment(owner).map((x) => x.item);
+    expect(items).toContain('pullup_bar');
+    expect(items).toContain('band');
+  });
+});
+
+describe('safety rules', () => {
+  it('refuses to plan when screening says stop', () => {
+    const r = generatePlan({ ...owner, screening: evaluateScreening({ chest_pain: true }, NOW) }, NOW);
+    expect(r.ok).toBe(false);
+  });
+  it('caution removes high-impact moves and caps difficulty', () => {
+    const p: Profile = { ...owner, goal: 'fat_loss', experience: 'advanced', disciplines: ['hiit', 'strength'], screening: evaluateScreening({ heart: true }, NOW) };
+    for (const id of allMainIds(planOf(p))) {
+      const e = getExercise(id);
+      expect(e.impact).not.toBe('high');
+      expect(e.difficulty).toBeLessThanOrEqual(2);
+    }
+  });
+  it('excludes moves that load a painful area', () => {
+    const p: Profile = { ...owner, problemAreas: ['shoulder', 'knee'] };
+    for (const id of allMainIds(planOf(p))) {
+      const e = getExercise(id);
+      expect(e.stresses).not.toContain('shoulder');
+      expect(e.stresses).not.toContain('knee');
+    }
+  });
+  it('pregnancy excludes supine and high-impact moves', () => {
+    const p: Profile = { ...owner, sex: 'female', goal: 'general_fitness', pregnant: true };
+    for (const id of allMainIds(planOf(p))) {
+      expect(getExercise(id).supine ?? false).toBe(false);
+      expect(getExercise(id).impact).not.toBe('high');
+    }
+  });
+  it('children get age-appropriate play, no external load, and an honest height note', () => {
+    const p: Profile = { ...owner, age: 8, goal: 'kids_development', equipment: ['dumbbell', 'pullup_bar'], daysPerWeek: 3, minutesPerSession: 30 };
+    const plan = planOf(p);
+    for (const id of allMainIds(plan)) {
+      const e = getExercise(id);
+      expect(e.minAge).toBeLessThanOrEqual(8);
+      expect(e.requires).not.toContain('dumbbell');
+    }
+    expect(plan.safetyNotes.join(' ')).toMatch(/chiều cao/);
+  });
+  it('under-5s get no plan', () => {
+    expect(generatePlan({ ...owner, age: 4 }, NOW).ok).toBe(false);
+  });
+  it('older adults get balance work', () => {
+    const plan = planOf({ ...owner, age: 70, goal: 'healthy_aging', equipment: ['bench'] });
+    expect(allMainIds(plan).some((id) => getExercise(id).pattern === 'balance')).toBe(true);
+  });
+});
+
+describe('other families and budgets', () => {
+  it('yoga-only users get yoga sessions', () => {
+    const plan = planOf({ ...owner, goal: 'flexibility', disciplines: ['yoga'], equipment: ['mat'], daysPerWeek: 3 });
+    const patterns = new Set(allMainIds(plan).map((id) => getExercise(id).pattern));
+    expect(patterns.has('yoga_pose')).toBe(true);
+  });
+  it('a pull-up bar puts a real vertical pull into the plan', () => {
+    const plan = planOf({ ...owner, experience: 'intermediate', equipment: ['dumbbell', 'pullup_bar'] });
+    expect(allMainIds(plan).some((id) => ['negative_pullup', 'chinup', 'pullup', 'dead_hang'].includes(id))).toBe(true);
+  });
+  it('honours a short 20-minute budget', () => {
+    const plan = planOf({ ...owner, minutesPerSession: 20, daysPerWeek: 3 });
+    for (const s of plan.sessions) expect(s.estMinutes).toBeLessThanOrEqual(24);
+  });
+  it('caps training days at 6 so one rest day remains', () => {
+    expect(planOf({ ...owner, daysPerWeek: 7 }).sessions.length).toBeLessThanOrEqual(6);
+  });
+});
+
+describe('offline intent parser', () => {
+  it("reads the owner's own message", () => {
+    const d = parseIntentOffline(
+      'Tôi muốn build body hero hình chữ V tại nhà, dụng cụ hiện tại chỉ có 1 dumbell tạ tay, 1 chiếc chứ không phải 1 cặp nhé. Tập 4 buổi/tuần, mỗi buổi 45 phút, nam 30 tuổi, mới tập.',
+    );
+    expect(d.goal).toBe('vtaper');
+    expect(d.equipment).toEqual(['dumbbell']);
+    expect(d.daysPerWeek).toBe(4);
+    expect(d.minutesPerSession).toBe(45);
+    expect(d.age).toBe(30);
+    expect(d.sex).toBe('male');
+    expect(d.experience).toBe('beginner');
+    expect(missingFields(d)).toEqual([]);
+    expect(ProfileDraftSchema.safeParse(d).success).toBe(true);
+  });
+  it('detects pain areas and pregnancy', () => {
+    const d = parseIntentOffline('Mình là nữ đang mang thai, hay đau lưng và đau cổ tay, muốn tập yoga');
+    expect(d.pregnant).toBe(true);
+    expect(d.problemAreas).toEqual(expect.arrayContaining(['lower_back', 'wrist']));
+    expect(d.problemAreas).not.toContain('neck');
+    expect(d.disciplines).toContain('yoga');
+  });
+  it('reads a kids request', () => {
+    const d = parseIntentOffline('Con tôi 9 tuổi, muốn tăng chiều cao');
+    expect(d.goal).toBe('kids_development');
+    expect(d.age).toBe(9);
+  });
+});
+
+describe('progression with one fixed dumbbell', () => {
+  const c = deriveConstraints(owner);
+  const rx = { exerciseId: 'db_lateral_raise', sets: 3, reps: [12, 20] as [number, number], rir: 3, restSec: 60 };
+
+  it('adds reps when every set hits the top with reserve', () => {
+    const s = suggestNext(rx, { exerciseId: rx.exerciseId, sets: [{ reps: 20, rir: 3 }, { reps: 20, rir: 3 }, { reps: 20, rir: 3 }] }, c);
+    expect(s.action).toBe('add_reps');
+    expect(s.next.reps).toEqual([14, 22]);
+  });
+  it('holds when sets fall short', () => {
+    const s = suggestNext(rx, { exerciseId: rx.exerciseId, sets: [{ reps: 20 }, { reps: 16 }, { reps: 14 }] }, c);
+    expect(s.action).toBe('hold');
+  });
+  it('slows the tempo after the rep cap and the set cap', () => {
+    const top = { ...rx, sets: 4, reps: [18, 25] as [number, number] };
+    const s = suggestNext(top, { exerciseId: rx.exerciseId, sets: Array(4).fill({ reps: 25, rir: 3 }) }, c);
+    expect(s.action).toBe('slow_tempo');
+  });
+  it('regresses to the easier variant on pain', () => {
+    const push = { exerciseId: 'pushup', sets: 3, reps: [8, 15] as [number, number], rir: 3, restSec: 90 };
+    const s = suggestNext(push, { exerciseId: 'pushup', sets: [{ reps: 8, pain: true }] }, deriveConstraints({ ...owner, experience: 'intermediate' }));
+    expect(s.action).toBe('easier_variant');
+    expect(s.next.exerciseId).toBe('knee_pushup');
+  });
+});

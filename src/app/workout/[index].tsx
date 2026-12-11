@@ -1,0 +1,314 @@
+import * as Haptics from 'expo-haptics';
+import { useKeepAwake } from 'expo-keep-awake';
+import { router, useLocalSearchParams } from 'expo-router';
+import * as Speech from 'expo-speech';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Pressable, View } from 'react-native';
+
+import { getExercise } from '@/domain/catalog';
+import type { ProgressSuggestion } from '@/domain/progression';
+import { STOP_SIGNS } from '@/domain/safety';
+import type { Block, ExerciseLog, Prescription, SetLog } from '@/domain/types';
+import { effectiveSession, planWeek, useStore } from '@/state/store';
+import { Bar, Button, Card, Chip, Icon, Label, Notice, Row, Screen, Text, Wrap } from '@/ui/kit';
+import { ExerciseMedia } from '@/ui/media';
+import { C, R, S, T } from '@/ui/theme';
+
+type Step =
+  | { kind: 'work'; rx: Prescription; block: Block; set: number; sets: number; timed: boolean; seconds: number }
+  | { kind: 'rest'; seconds: number; nextId?: string };
+
+function buildSteps(blocks: Block[]): Step[] {
+  const steps: Step[] = [];
+  for (const b of blocks) {
+    if (b.circuit) {
+      const rounds = b.rounds ?? 1;
+      for (let r = 1; r <= rounds; r++)
+        b.items.forEach((rx) => {
+          steps.push({ kind: 'work', rx, block: b, set: r, sets: rounds, timed: true, seconds: (rx.seconds ?? 30) * (rx.perSide ? 2 : 1) });
+          steps.push({ kind: 'rest', seconds: rx.restSec });
+        });
+      continue;
+    }
+    for (const rx of b.items)
+      for (let s = 1; s <= rx.sets; s++) {
+        const timed = rx.seconds !== undefined;
+        steps.push({ kind: 'work', rx, block: b, set: s, sets: rx.sets, timed, seconds: (rx.seconds ?? 0) * (rx.perSide ? 2 : 1) });
+        steps.push({ kind: 'rest', seconds: rx.restSec });
+      }
+  }
+  // drop trailing rest and attach "next up" names
+  while (steps.length && steps[steps.length - 1].kind === 'rest') steps.pop();
+  steps.forEach((s, i) => {
+    if (s.kind === 'rest') {
+      const next = steps.slice(i + 1).find((x) => x.kind === 'work');
+      if (next?.kind === 'work') s.nextId = next.rx.exerciseId;
+    }
+  });
+  return steps.filter((s) => s.kind === 'work' || s.seconds > 0);
+}
+
+function say(text: string) {
+  Speech.stop();
+  Speech.speak(text, { language: 'vi-VN', rate: 1.0 });
+}
+
+function useCountdown(seconds: number, running: boolean, onDone: () => void) {
+  // each step remounts (keyed by index), so `seconds` is fixed for the hook's lifetime
+  const [left, setLeft] = useState(seconds);
+  const doneRef = useRef(onDone);
+  useEffect(() => {
+    doneRef.current = onDone;
+  });
+  useEffect(() => {
+    if (!running) return;
+    const endAt = Date.now() + left * 1000;
+    const id = setInterval(() => {
+      const l = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+      setLeft((prev) => {
+        if (l !== prev && l <= 3 && l > 0) Haptics.selectionAsync();
+        return l;
+      });
+      if (l === 0) {
+        clearInterval(id);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        doneRef.current();
+      }
+    }, 200);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+  return [left, setLeft] as const;
+}
+
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+export default function Workout() {
+  useKeepAwake();
+  const { index } = useLocalSearchParams<{ index: string }>();
+  const plan = useStore((s) => s.plan)!;
+  const overrides = useStore((s) => s.overrides);
+  const finishWorkout = useStore((s) => s.finishWorkout);
+  const session = useMemo(
+    () => effectiveSession(plan.sessions[Number(index) || 0], overrides, planWeek(plan)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [index],
+  );
+  const steps = useMemo(() => buildSteps(session.blocks), [session]);
+  const [startedAt] = useState(() => Date.now());
+  const [doneMinutes, setDoneMinutes] = useState(0);
+
+  const [i, setI] = useState(0);
+  const [logs, setLogs] = useState<Record<string, SetLog[]>>({});
+  const [summary, setSummary] = useState<ProgressSuggestion[] | null>(null);
+  const [showStop, setShowStop] = useState(false);
+
+  const step = steps[i];
+  const finished = i >= steps.length;
+
+  const next = () => setI((x) => x + 1);
+  const logSet = (exerciseId: string, entry: SetLog) =>
+    setLogs((l) => ({ ...l, [exerciseId]: [...(l[exerciseId] ?? []), entry] }));
+
+  const finish = () => {
+    const exercises: ExerciseLog[] = Object.entries(logs).map(([exerciseId, sets]) => ({ exerciseId, sets }));
+    const minutes = Math.round((Date.now() - startedAt) / 60000);
+    setDoneMinutes(minutes);
+    const s = finishWorkout(
+      {
+        id: `w-${Date.now()}`,
+        sessionId: session.id,
+        date: new Date().toISOString(),
+        durationMin: minutes,
+        exercises,
+      },
+      session,
+    );
+    setSummary(s);
+  };
+
+  const quit = () =>
+    Alert.alert('Dừng buổi tập?', 'Các hiệp đã tập sẽ được lưu.', [
+      { text: 'Tập tiếp', style: 'cancel' },
+      {
+        text: 'Dừng và lưu',
+        style: 'destructive',
+        onPress: () => {
+          finish();
+          setI(steps.length);
+        },
+      },
+    ]);
+
+  if (summary || finished) {
+    return (
+      <Screen>
+        <Text v="hero" style={{ marginTop: S.xl }}>
+          Xong buổi tập!
+        </Text>
+        <Text color={C.muted}>{summary ? `${session.title} - ${doneMinutes} phút` : session.title}</Text>
+        {!summary && <Button title="Lưu buổi tập" icon="check" onPress={finish} />}
+        {summary?.map((s, k) => (
+          <Card key={k}>
+            <Text v="h3">{getExercise(s.next.exerciseId).name.vi}</Text>
+            <Text v="small" color={s.action === 'easier_variant' || s.action === 'reduce' ? C.warn : C.muted}>
+              {s.message}
+            </Text>
+          </Card>
+        ))}
+        {summary && <Button title="Về trang chính" onPress={() => router.back()} />}
+      </Screen>
+    );
+  }
+
+  const progress = (i + 1) / steps.length;
+
+  return (
+    <Screen scroll edges={['top', 'bottom']}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Pressable onPress={quit} hitSlop={12}>
+          <Icon name="close" color={C.muted} />
+        </Pressable>
+        <Text v="small" color={C.muted}>
+          {step.kind === 'work' ? step.block.title : 'Nghỉ'}
+        </Text>
+        <Pressable onPress={() => setShowStop((v) => !v)} hitSlop={12}>
+          <Icon name="warning" color={C.warn} />
+        </Pressable>
+      </Row>
+      <Bar value={progress} max={1} />
+
+      {showStop && (
+        <Notice tone="bad">
+          <Text v="h3">Dừng tập ngay nếu có:</Text>
+          {STOP_SIGNS.map((s) => (
+            <Text key={s} v="small">{`- ${s}`}</Text>
+          ))}
+          <Text v="small">Đau ngực kéo dài: gọi cấp cứu 115.</Text>
+        </Notice>
+      )}
+
+      {step.kind === 'rest' ? (
+        <RestStep key={i} seconds={step.seconds} nextId={step.nextId} onDone={next} />
+      ) : (
+        <WorkStep key={i} step={step} onDone={(entry) => {
+          logSet(step.rx.exerciseId, entry);
+          next();
+        }} />
+      )}
+    </Screen>
+  );
+}
+
+function RestStep({ seconds, nextId, onDone }: { seconds: number; nextId?: string; onDone: () => void }) {
+  const [left, setLeft] = useCountdown(seconds, true, onDone);
+  const nextEx = nextId ? getExercise(nextId) : undefined;
+  useEffect(() => {
+    if (left === 3 && nextEx) say(`Chuẩn bị: ${nextEx.name.vi}`);
+  }, [left, nextEx]);
+  return (
+    <View style={{ gap: S.lg, alignItems: 'center', marginTop: S.xl }}>
+      <Label>Nghỉ</Label>
+      <Text style={[T.num, { fontSize: 72 }]}>{fmt(left)}</Text>
+      <Row>
+        <Button title="+15s" kind="secondary" onPress={() => setLeft((l) => l + 15)} />
+        <Button title="Bỏ qua" kind="secondary" icon="next" onPress={onDone} />
+      </Row>
+      {nextEx && (
+        <Card style={{ alignSelf: 'stretch' }}>
+          <Label>Tiếp theo</Label>
+          <Text v="h3">{nextEx.name.vi}</Text>
+          <Text v="small" color={C.muted}>
+            {nextEx.cues[0]}
+          </Text>
+        </Card>
+      )}
+    </View>
+  );
+}
+
+function WorkStep({ step, onDone }: { step: Extract<Step, { kind: 'work' }>; onDone: (s: SetLog) => void }) {
+  const ex = getExercise(step.rx.exerciseId);
+  const [reps, setReps] = useState(step.rx.reps?.[1] ?? 10);
+  const [rir, setRir] = useState<number | undefined>(step.rx.rir);
+  const [pain, setPain] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [left] = useCountdown(step.seconds, running, () => onDone({ seconds: step.rx.seconds, pain }));
+  const half = Math.floor(step.seconds / 2);
+
+  useEffect(() => {
+    say(ex.name.vi);
+  }, [ex.name.vi]);
+  useEffect(() => {
+    if (step.rx.perSide && running && left === half && half > 0) say('Đổi bên');
+  }, [left, half, running, step.rx.perSide]);
+
+  return (
+    <View style={{ gap: S.md }}>
+      <ExerciseMedia exercise={ex} height={240} />
+      <View>
+        <Label style={{ color: C.accent }}>{`${step.block.circuit ? 'Vòng' : 'Hiệp'} ${step.set}/${step.sets}`}</Label>
+        <Text v="h1">{ex.name.vi}</Text>
+        <Text color={C.muted}>
+          {step.timed
+            ? `${step.rx.seconds}s${step.rx.perSide ? ' mỗi bên' : ''}`
+            : `${step.rx.reps?.[0]}-${step.rx.reps?.[1]} rep${step.rx.perSide ? ' mỗi bên' : ''}${step.rx.tempo ? `, nhịp ${step.rx.tempo}` : ''}`}
+        </Text>
+      </View>
+
+      <Card>
+        {ex.cues.map((c) => (
+          <Text key={c} v="small">{`- ${c}`}</Text>
+        ))}
+        {ex.mistakes.length > 0 && (
+          <Text v="small" color={C.warn}>{`Tránh: ${ex.mistakes.join('; ')}`}</Text>
+        )}
+      </Card>
+
+      {step.timed ? (
+        <View style={{ alignItems: 'center', gap: S.md }}>
+          <Text style={[T.num, { fontSize: 72 }]}>{fmt(left)}</Text>
+          {step.rx.perSide && <Text v="small" color={C.muted}>Đổi bên ở giữa hiệp</Text>}
+          <Row>
+            <Button title={running ? 'Tạm dừng' : 'Bắt đầu'} icon={running ? 'pause' : 'play'} onPress={() => setRunning((r) => !r)} />
+            <Button title="Xong" kind="secondary" onPress={() => onDone({ seconds: step.rx.seconds, pain })} />
+          </Row>
+        </View>
+      ) : (
+        <Card>
+          <Label>Số rep đã làm{step.rx.perSide ? ' (mỗi bên)' : ''}</Label>
+          <Row style={{ justifyContent: 'center' }} gap={S.xl}>
+            <Stepper label="-" onPress={() => setReps((r) => Math.max(0, r - 1))} />
+            <Text style={T.num}>{reps}</Text>
+            <Stepper label="+" onPress={() => setReps((r) => r + 1)} />
+          </Row>
+          <Label>Còn làm thêm được mấy rep?</Label>
+          <Wrap>
+            {[0, 1, 2, 3, 4].map((n) => (
+              <Chip key={n} label={n === 4 ? '4+' : String(n)} selected={rir === n} onPress={() => setRir(n)} />
+            ))}
+          </Wrap>
+          {step.rx.rir !== undefined && (
+            <Text v="small" color={C.faint}>{`Mục tiêu: dừng khi còn dư khoảng ${step.rx.rir} rep, không tập tới kiệt sức.`}</Text>
+          )}
+        </Card>
+      )}
+
+      <Chip label={pain ? 'Có đau khớp trong hiệp này' : 'Đau khớp? Chạm để báo'} selected={pain} onPress={() => setPain((p) => !p)} />
+      {!step.timed && <Button title="Xong hiệp" icon="check" onPress={() => onDone({ reps, rir, pain })} />}
+    </View>
+  );
+}
+
+function Stepper({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={() => {
+        Haptics.selectionAsync();
+        onPress();
+      }}
+      style={{ width: 56, height: 56, borderRadius: R.pill, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' }}>
+      <Text v="h1">{label}</Text>
+    </Pressable>
+  );
+}
