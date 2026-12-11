@@ -5,6 +5,10 @@ name: Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      archs:
+        description: CPU architectures (arm64-v8a for phones, x86_64 for the test emulator)
+        default: arm64-v8a,x86_64
 
 jobs:
   build:
@@ -28,8 +32,8 @@ jobs:
       - name: Generate the native Android project
         run: npx expo prebuild --platform android --clean --no-install
 
-      - name: Build release APK (arm64 only, covers every current phone)
-        run: cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+      - name: Build release APK
+        run: cd android && ./gradlew assembleRelease -PreactNativeArchitectures=${{ inputs.archs }} --no-daemon
 
       - name: Collect APK
         run: cp android/app/build/outputs/apk/release/app-release.apk HeroFit.apk
