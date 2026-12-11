@@ -98,7 +98,9 @@ export default function Settings() {
         {provider !== 'none' && (
           <>
             <Label>API key</Label>
-            <TextInput value={key} onChangeText={setKey} placeholder="Dán API key" placeholderTextColor={C.faint} secureTextEntry autoCapitalize="none" autoCorrect={false} style={inputStyle} />
+            <TextInput value={key} onChangeText={setKey} placeholder="Dán API key" placeholderTextColor={C.faint} secureTextEntry autoCapitalize="none" autoCorrect={false}
+              // iOS offers "Save Password?" for any secure field; oneTimeCode stops it saving the key to Keychain
+              textContentType="oneTimeCode" autoComplete="off" style={inputStyle} />
             {current.keyUrl && (
               <Text v="small" color={C.accent} onPress={() => Linking.openURL(current.keyUrl!)}>
                 Lấy key miễn phí tại đây

@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# go-ios tunnel identity (contains a private key)
+selfIdentity.plist
