@@ -26,7 +26,13 @@ export function makeBackup(data: BackupData, now = new Date()): BackupFile {
   return { app: 'herofit', version: 1, exportedAt: now.toISOString(), data };
 }
 
-export const backupFileName = (now = new Date()) => `herofit-backup-${now.toISOString().slice(0, 10)}.json`;
+/** Calendar day on the phone's own clock (toISOString is UTC, a day behind before 07:00 in Vietnam). */
+export function localDay(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export const backupFileName = (now = new Date()) => `herofit-backup-${localDay(now)}.json`;
 
 // Shape checks only on what the app relies on; nested plan and profile objects come from this app's own export.
 const Schema = z.object({

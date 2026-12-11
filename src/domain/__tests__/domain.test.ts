@@ -278,7 +278,8 @@ describe('backup file', () => {
     expect(parseBackup('{"app":"other"}').ok).toBe(false);
     expect(parseBackup(JSON.stringify({ app: 'herofit', version: 1, exportedAt: 'x', data: { logs: 'bad' } })).ok).toBe(false);
   });
-  it('names the file by date', () => {
-    expect(backupFileName(NOW)).toBe('herofit-backup-2026-12-11.json');
+  it('names the file by the phone\'s own calendar day, not the UTC day', () => {
+    expect(backupFileName(new Date(2026, 11, 12, 5, 30))).toBe('herofit-backup-2026-12-12.json');
+    expect(backupFileName(new Date(2026, 11, 11, 23, 59))).toBe('herofit-backup-2026-12-11.json');
   });
 });

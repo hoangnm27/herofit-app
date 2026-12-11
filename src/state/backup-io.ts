@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
-import { backupFileName, makeBackup, parseBackup, type BackupFile } from '@/domain/backup';
+import { backupFileName, localDay, makeBackup, parseBackup, type BackupFile } from '@/domain/backup';
 import { useStore } from '@/state/store';
 
 /** Write the backup JSON to the cache folder and open the share sheet (save to Files, Drive, Zalo...). */
@@ -55,4 +55,4 @@ export function applyBackup(b: BackupFile): void {
 }
 
 export const describeBackup = (b: BackupFile) =>
-  `Bản sao lưu ngày ${b.exportedAt.slice(0, 10)}: ${b.data.logs.length} buổi tập, ${b.data.measures.length} lần đo${b.data.plan ? ', có kế hoạch' : ''}.`;
+  `Bản sao lưu ngày ${Number.isNaN(Date.parse(b.exportedAt)) ? b.exportedAt.slice(0, 10) : localDay(new Date(b.exportedAt))}: ${b.data.logs.length} buổi tập, ${b.data.measures.length} lần đo${b.data.plan ? ', có kế hoạch' : ''}.`;
