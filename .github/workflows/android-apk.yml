@@ -1,0 +1,41 @@
+# Builds a standalone release APK on a free GitHub-hosted Linux runner.
+# The JS bundle is inside the APK, so the app runs without Metro or Expo Go.
+# Signed with the Android debug keystore from the Expo template: fine for personal use, not for Play Store.
+name: Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - run: npm ci
+
+      - name: Generate the native Android project
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Build release APK (arm64 only, covers every current phone)
+        run: cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+
+      - name: Collect APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk HeroFit.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HeroFit-apk
+          path: HeroFit.apk
+          retention-days: 14
