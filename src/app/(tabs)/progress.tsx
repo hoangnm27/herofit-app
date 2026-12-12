@@ -90,7 +90,7 @@ export default function Progress() {
         <Text v="h3">Đo hôm nay</Text>
         <Row gap={S.sm} style={{ flexWrap: 'wrap' }}>
           {FIELDS.map((f) => (
-            <View key={f.key} style={{ width: '47%', gap: 4 }}>
+            <View key={f.key} style={{ flexGrow: 1, flexBasis: '40%', gap: 4 }}>
               <Text v="small" color={C.muted}>{`${f.label} (${f.unit})`}</Text>
               <TextInput
                 keyboardType="decimal-pad"

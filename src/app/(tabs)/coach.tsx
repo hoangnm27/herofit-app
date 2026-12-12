@@ -9,6 +9,7 @@ import { LABELS } from '@/domain/intent';
 import { currentAi } from '@/state/secrets';
 import { useStore } from '@/state/store';
 import { Button, Chip, Icon, Notice, Row, Text, Wrap } from '@/ui/kit';
+import { useLayout } from '@/ui/layout';
 import { C, R, S } from '@/ui/theme';
 
 const STARTERS = [
@@ -42,6 +43,8 @@ export default function Coach() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { contentMax, wide } = useLayout();
+  const column = contentMax ? ({ width: '100%', maxWidth: contentMax, alignSelf: 'center' } as const) : undefined;
 
   const send = async (msg: string) => {
     if (!msg.trim()) return;
@@ -66,7 +69,7 @@ export default function Coach() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView ref={scroll} contentContainerStyle={{ padding: S.lg, gap: S.md, paddingBottom: S.xl }}>
+        <ScrollView ref={scroll} contentContainerStyle={[{ padding: wide ? S.xl : S.lg, gap: S.md, paddingBottom: S.xl }, column]}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Text v="h1">Coach AI</Text>
             {chat.length > 0 && (
@@ -114,7 +117,7 @@ export default function Coach() {
             Coach AI có thể sai. Không dùng thay lời khuyên của bác sĩ.
           </Text>
         </ScrollView>
-        <Row style={{ padding: S.md, paddingBottom: Platform.OS === 'ios' ? 96 : S.md, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg }}>
+        <Row style={[{ padding: S.md, paddingBottom: Platform.OS === 'ios' && !wide ? 96 : S.md, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg }, column]}>
           <TextInput
             value={text}
             onChangeText={setText}
