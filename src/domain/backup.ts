@@ -13,6 +13,8 @@ export interface BackupData {
   chat: { role: 'user' | 'assistant'; text: string }[];
   reminder?: Reminder;
   ai?: { provider: string; model: string };
+  /** plan changes accepted from reviews (added later; older backups have none) */
+  planChanges?: { at: string; key: string; prev: Prescription | null; from: Prescription; next: Prescription; reason: string }[];
 }
 
 export interface BackupFile {
@@ -48,6 +50,18 @@ const Schema = z.object({
     chat: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string() })).default([]),
     reminder: z.object({ enabled: z.boolean(), hour: z.number().int().min(0).max(23), minute: z.number().int().min(0).max(59) }).optional(),
     ai: z.object({ provider: z.string(), model: z.string() }).optional(),
+    planChanges: z
+      .array(
+        z.object({
+          at: z.string(),
+          key: z.string(),
+          prev: z.object({ exerciseId: z.string() }).passthrough().nullable(),
+          from: z.object({ exerciseId: z.string() }).passthrough(),
+          next: z.object({ exerciseId: z.string() }).passthrough(),
+          reason: z.string(),
+        }),
+      )
+      .default([]),
   }),
 });
 

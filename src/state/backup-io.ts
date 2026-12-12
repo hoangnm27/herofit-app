@@ -17,6 +17,7 @@ export async function exportBackup(): Promise<void> {
     chat: s.chat,
     reminder: s.reminder,
     ai: s.ai,
+    planChanges: s.planChanges,
   });
   const file = new File(Paths.cache, backupFileName());
   if (file.exists) file.delete();
@@ -49,6 +50,7 @@ export function applyBackup(b: BackupFile): void {
     chat: d.chat,
     reminder: d.reminder ?? cur.reminder,
     ai: d.ai ? { provider: d.ai.provider as typeof cur.ai.provider, model: d.ai.model } : cur.ai,
+    planChanges: d.planChanges ?? [],
     active: undefined,
     draft: undefined,
   });

@@ -55,6 +55,7 @@ export default function RootLayout() {
         <Stack.Screen name="workout/[index]" options={{ gestureEnabled: false, animation: 'slide_from_bottom' }} />
         <Stack.Screen name="exercise/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="review" options={{ presentation: 'modal' }} />
       </Stack>
     </ThemeProvider>
   );

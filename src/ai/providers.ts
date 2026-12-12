@@ -5,6 +5,16 @@ import {
   parseIntentOffline,
   type ProfileDraft,
 } from '@/domain/intent';
+import {
+  REVIEW_JSON_SCHEMA,
+  RawReviewSchema,
+  acceptEdits,
+  historyDigest,
+  optionsDigest,
+  type Review,
+  type Slot,
+} from '@/domain/review';
+import type { BodyMeasure, Plan, WorkoutLog } from '@/domain/types';
 
 // Free LLM providers checked on 2026-12-11:
 // - Gemini API free tier: JSON schema output supported. Free-tier prompts ARE used by Google to
@@ -74,12 +84,18 @@ function extractJson(text: string): unknown {
   return JSON.parse(start >= 0 ? cleaned.slice(start, end + 1) : cleaned);
 }
 
-async function geminiGenerate(s: AiSettings, system: string, history: ChatMessage[], json: boolean): Promise<string> {
+/** JSON output: the schema the reply must follow and the most tokens it may use. */
+interface JsonMode {
+  schema: object;
+  maxTokens: number;
+}
+
+async function geminiGenerate(s: AiSettings, system: string, history: ChatMessage[], json?: JsonMode): Promise<string> {
   const body: any = {
     systemInstruction: { parts: [{ text: system }] },
     contents: history.map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] })),
     generationConfig: json
-      ? { responseMimeType: 'application/json', responseSchema: PROFILE_DRAFT_JSON_SCHEMA, temperature: 0 }
+      ? { responseMimeType: 'application/json', responseSchema: json.schema, temperature: 0 }
       : { temperature: 0.6, maxOutputTokens: 1200 },
   };
   const r = await post(`${GEMINI}/models/${encodeURIComponent(s.model)}:generateContent`, body, {
@@ -90,8 +106,8 @@ async function geminiGenerate(s: AiSettings, system: string, history: ChatMessag
   return text;
 }
 
-async function groqGenerate(s: AiSettings, system: string, history: ChatMessage[], json: boolean): Promise<string> {
-  const sys = json ? `${system}\nJSON schema:\n${JSON.stringify(PROFILE_DRAFT_JSON_SCHEMA)}` : system;
+async function groqGenerate(s: AiSettings, system: string, history: ChatMessage[], json?: JsonMode): Promise<string> {
+  const sys = json ? `${system}\nJSON schema:\n${JSON.stringify(json.schema)}` : system;
   const r = await post(
     `${GROQ}/chat/completions`,
     {
@@ -100,7 +116,7 @@ async function groqGenerate(s: AiSettings, system: string, history: ChatMessage[
       temperature: json ? 0 : 0.6,
       // Groq free tier caps output at 1000 tokens per minute (measured 2026-12-11); a request asking
       // for more is rejected with 429 before it runs.
-      max_tokens: json ? 600 : 800,
+      max_tokens: json ? json.maxTokens : 800,
       ...(json ? { response_format: { type: 'json_object' } } : {}),
     },
     { Authorization: `Bearer ${s.apiKey}` },
@@ -111,7 +127,7 @@ async function groqGenerate(s: AiSettings, system: string, history: ChatMessage[
   return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 }
 
-function generate(s: AiSettings, system: string, history: ChatMessage[], json: boolean) {
+function generate(s: AiSettings, system: string, history: ChatMessage[], json?: JsonMode) {
   if (s.provider === 'gemini') return geminiGenerate(s, system, history, json);
   if (s.provider === 'groq') return groqGenerate(s, system, history, json);
   throw new AiError('Chưa cấu hình AI.');
@@ -128,7 +144,7 @@ export async function extractIntent(text: string, s: AiSettings | null): Promise
   const offline = parseIntentOffline(text);
   if (!s || s.provider === 'none' || !s.apiKey) return { draft: offline, source: 'offline' };
   try {
-    const raw = await generate(s, INTENT_SYSTEM_PROMPT, [{ role: 'user', text }], true);
+    const raw = await generate(s, INTENT_SYSTEM_PROMPT, [{ role: 'user', text }], { schema: PROFILE_DRAFT_JSON_SCHEMA, maxTokens: 600 });
     const parsed = ProfileDraftSchema.safeParse(extractJson(raw));
     if (!parsed.success) return { draft: offline, source: 'offline', error: 'AI trả về dữ liệu sai định dạng.' };
     const ai = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== null && v !== undefined));
@@ -152,7 +168,7 @@ export async function coachReply(
   context: string,
   history: ChatMessage[],
 ): Promise<string> {
-  const text = await generate(s, `${COACH_RULES}\n\nUser context:\n${context}`, history.slice(-12), false);
+  const text = await generate(s, `${COACH_RULES}\n\nUser context:\n${context}`, history.slice(-12));
   return stripMarkdown(text);
 }
 
@@ -184,4 +200,36 @@ export async function listModels(s: AiSettings): Promise<string[]> {
       .filter((id: string) => !/whisper|tts|guard|orpheus|playai|distil/i.test(id));
   }
   return [];
+}
+
+const REVIEW_TASK = `Task: review the user's recent training and propose at most 3 changes to the plan's main exercises.
+- Propose a change only when the data supports it: pain reports, a stalled best set over 3 or more workouts, sets that look far too easy or too hard, or missed sessions. Proposing no change is a good answer when training is going well.
+- "slot" must be a code from the list (e.g. "2.3"). For kind "swap", exerciseId must be one of that slot's allowed options; never invent an exercise.
+- kind "sets": change by 1 (1-5). kind "reps": new repsLow/repsHigh within 4 of the current range. kind "seconds": change by at most 15 s.
+- Pain in 2 or more recent workouts of an exercise: prefer a swap to an easier option and tell the user to see a doctor if pain continues.
+- summary: 2-4 plain sentences in Vietnamese about how training is going, citing numbers. reason: one sentence in Vietnamese citing the data.
+Reply with JSON only.`;
+
+/** AI review of the last weeks; only changes that pass validateEdit come back. */
+export async function aiPlanReview(
+  s: AiSettings,
+  profileContext: string,
+  data: { logs: WorkoutLog[]; plan: Plan; slots: Slot[]; measures: BodyMeasure[]; now?: Date },
+): Promise<Review> {
+  const system = `${COACH_RULES}\n\n${REVIEW_TASK}`;
+  const user = [
+    `Profile:\n${profileContext}`,
+    `History:\n${historyDigest(data.logs, data.plan, data.slots, data.measures, data.now)}`,
+    `Allowed swap options per slot:\n${optionsDigest(data.slots)}`,
+  ].join('\n\n');
+  const raw = await generate(s, system, [{ role: 'user', text: user }], { schema: REVIEW_JSON_SCHEMA, maxTokens: 900 });
+  let json: unknown;
+  try {
+    json = extractJson(raw);
+  } catch {
+    throw new AiError('AI trả về dữ liệu sai định dạng.');
+  }
+  const parsed = RawReviewSchema.safeParse(json);
+  if (!parsed.success) throw new AiError('AI trả về dữ liệu sai định dạng.');
+  return { summary: stripMarkdown(parsed.data.summary).trim(), edits: acceptEdits(parsed.data.edits, data.slots), source: 'ai' };
 }

@@ -3,12 +3,11 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { coachContext } from '@/ai/context';
 import { coachReply, type ChatMessage } from '@/ai/providers';
-import { getExercise } from '@/domain/catalog';
-import { LABELS } from '@/domain/intent';
 import { currentAi } from '@/state/secrets';
 import { useStore } from '@/state/store';
-import { Button, Chip, Icon, Notice, Row, Text, Wrap } from '@/ui/kit';
+import { Button, Card, Chip, Icon, Notice, Row, Text, Wrap } from '@/ui/kit';
 import { useLayout } from '@/ui/layout';
 import { C, R, S } from '@/ui/theme';
 
@@ -19,26 +18,11 @@ const STARTERS = [
   'Giải thích giúp tôi "dư 2 rep" nghĩa là gì?',
 ];
 
-function buildContext(): string {
-  const { profile, plan, logs } = useStore.getState();
-  if (!profile || !plan) return 'No profile yet.';
-  const recent = logs
-    .slice(-3)
-    .map((l) => `${l.date.slice(0, 10)}: ${l.exercises.map((e) => `${getExercise(e.exerciseId).name.en} ${e.sets.map((s) => s.reps ?? `${s.seconds}s`).join('/')}`).join('; ')}`)
-    .join('\n');
-  return [
-    `Goal: ${LABELS.goal[profile.goal]}. Age ${profile.age}, sex ${profile.sex}, ${profile.experience}.`,
-    `Equipment: ${profile.equipment.join(', ') || 'none'}. ${profile.daysPerWeek} days x ${profile.minutesPerSession} min.`,
-    `Problem areas: ${profile.problemAreas.join(', ') || 'none'}. Screening: ${profile.screening.level}.${profile.pregnant ? ' Pregnant.' : ''}`,
-    `Plan: ${plan.sessions.map((s) => `${s.title}: ${s.blocks.find((b) => b.kind === 'main')?.items.map((i) => getExercise(i.exerciseId).name.en).join(', ')}`).join(' | ')}`,
-    recent ? `Recent workouts:\n${recent}` : 'No workouts logged yet.',
-  ].join('\n');
-}
-
 export default function Coach() {
   const chat = useStore((s) => s.chat);
   const setChat = useStore((s) => s.setChat);
   const provider = useStore((s) => s.ai.provider);
+  const hasPlan = useStore((s) => !!s.plan);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -56,7 +40,7 @@ export default function Coach() {
     try {
       const ai = await currentAi();
       if (!ai) throw new Error('Chưa có API key. Vào Cài đặt để bật AI.');
-      const reply = await coachReply(ai, buildContext(), history);
+      const reply = await coachReply(ai, coachContext(), history);
       setChat([...history, { role: 'assistant', text: reply }]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -83,6 +67,19 @@ export default function Coach() {
               <Text v="small">AI đang tắt. Bật Gemini hoặc Groq miễn phí trong Cài đặt để trò chuyện với Coach.</Text>
               <Button title="Mở Cài đặt" kind="ghost" onPress={() => router.push('/settings')} />
             </Notice>
+          )}
+          {hasPlan && chat.length === 0 && (
+            <Card onPress={() => router.push('/review')}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <View style={{ flex: 1, gap: S.xs }}>
+                  <Text v="h3">Xem lại kế hoạch</Text>
+                  <Text v="small" color={C.muted}>
+                    Coach đọc lịch sử tập 8 tuần và đề xuất vài chỉnh sửa. Bạn quyết định áp dụng hay không.
+                  </Text>
+                </View>
+                <Icon name="chevron" color={C.muted} />
+              </Row>
+            </Card>
           )}
           {chat.length === 0 && (
             <>
