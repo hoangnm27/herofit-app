@@ -1,15 +1,17 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, TextInput } from 'react-native';
 
 import { DEFAULT_MODELS, listModels, type ProviderId } from '@/ai/providers';
 import { EXERCISES } from '@/domain/catalog';
+import { sessionMedia } from '@/domain/offline-media';
 import { LABELS } from '@/domain/intent';
 import { fmtTime } from '@/domain/reminders';
 import { askNotificationPermission, sendTestReminder } from '@/notify/reminders';
 import { applyBackup, describeBackup, exportBackup, pickBackup } from '@/state/backup-io';
 import { loadApiKey, saveApiKey } from '@/state/secrets';
-import { useStore } from '@/state/store';
+import { clearOfflineMedia, mediaQueue, offlineBytes, prefetchSessions, useMediaQueue } from '@/state/offline-media';
+import { effectiveSession, planWeek, useStore } from '@/state/store';
 import { Button, Card, Chip, Icon, Label, Notice, Row, Screen, Text, Wrap } from '@/ui/kit';
 import { C, R, S } from '@/ui/theme';
 
@@ -229,6 +231,8 @@ export default function Settings() {
         {backupNote && <Notice tone={backupNote.tone}>{backupNote.text}</Notice>}
       </Card>
 
+      <OfflineVideos />
+
       {profile && (
         <Card>
           <Text v="h3">Hồ sơ</Text>
@@ -277,5 +281,46 @@ export default function Settings() {
         }
       />
     </Screen>
+  );
+}
+
+/** Download every clip of the plan so workouts play without a network. */
+function OfflineVideos() {
+  useMediaQueue();
+  const plan = useStore((s) => s.plan);
+  const overrides = useStore((s) => s.overrides);
+  const sessions = useMemo(() => (plan ? plan.sessions.map((s) => effectiveSession(s, overrides, planWeek(plan))) : []), [plan, overrides]);
+  const videos = useMemo(() => sessionMedia(sessions).videos, [sessions]);
+  if (!plan || !videos.length) return null;
+  const states = videos.map((u) => mediaQueue.status(u).state);
+  const have = states.filter((x) => x === 'local').length;
+  const busy = states.some((x) => x === 'queued' || x === 'downloading');
+  const failed = states.filter((x) => x === 'error').length;
+  const mb = Math.round(offlineBytes() / 1e6);
+  const clear = () =>
+    Alert.alert('Xóa video đã tải?', 'Lần tập sau app sẽ tải lại video khi cần.', [
+      { text: 'Hủy', style: 'cancel' },
+      { text: 'Xóa', style: 'destructive', onPress: clearOfflineMedia },
+    ]);
+  return (
+    <Card>
+      <Text v="h3">Video tập offline</Text>
+      <Text v="small" color={C.muted}>
+        Tải sẵn video của kế hoạch về máy để tập không cần mạng và không phải chờ. Máy chủ video khá chậm nên tải hết mất vài phút, nên tải
+        qua Wi-Fi. Khi bắt đầu một buổi tập, app cũng tự tải trước video của buổi đó.
+      </Text>
+      <Text v="small">{`Đã tải ${have}/${videos.length} video của kế hoạch - ${mb} MB trên máy`}</Text>
+      {have < videos.length && (
+        <Button
+          title={busy ? `Đang tải ${have}/${videos.length}...` : failed ? 'Tải tiếp' : 'Tải video của kế hoạch'}
+          icon="download"
+          loading={busy}
+          disabled={busy}
+          onPress={() => prefetchSessions(sessions)}
+        />
+      )}
+      {failed > 0 && !busy && <Notice tone="warn">{`${failed} video chưa tải được. Kiểm tra mạng rồi bấm Tải tiếp.`}</Notice>}
+      {mb > 0 && <Button title="Xóa video đã tải" kind="ghost" onPress={clear} />}
+    </Card>
   );
 }

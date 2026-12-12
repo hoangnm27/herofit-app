@@ -1,41 +1,54 @@
 import { Image } from 'expo-image';
-import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import type { Exercise, Media } from '@/domain/types';
+import { localVideoUri, mediaQueue, useMediaQueue } from '@/state/offline-media';
 import { Icon, Row, Text } from './kit';
 import { C, R, S } from './theme';
 
-function Video({ media }: { media: Media }) {
-  // useCaching keeps the clip on the device after the first play, so it works offline later
-  const player = useVideoPlayer({ uri: media.uri, useCaching: true }, (p) => {
+function LocalVideo({ uri }: { uri: string }) {
+  const player = useVideoPlayer(uri, (p) => {
     p.loop = true;
     p.muted = true;
     p.play();
   });
-  // First play streams a 1080p clip (about 10 s on mobile data, measured 2026-12-11): show progress,
-  // not a black box.
-  const { status } = useEvent(player, 'statusChange', { status: player.status });
+  return <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="contain" nativeControls={false} />;
+}
+
+/**
+ * Plays a clip from the device. The first time, it downloads the clip in full (this clip first, ahead
+ * of any background prefetch) and shows the progress; after that it plays offline.
+ */
+function Video({ media }: { media: Media }) {
+  useMediaQueue();
+  const { state, percent } = mediaQueue.status(media.uri);
+  useEffect(() => {
+    mediaQueue.request([media.uri], { front: true });
+  }, [media.uri]);
+  const local = state === 'local' ? localVideoUri(media.uri) : undefined;
+  if (local) return <LocalVideo uri={local} />;
   return (
-    <View style={{ flex: 1 }}>
-      <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="contain" nativeControls={false} />
-      {status !== 'readyToPlay' && (
-        <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: S.sm }}>
-          {status === 'error' ? (
-            <Text v="small" color={C.muted}>
-              Không tải được video. Kiểm tra mạng rồi thử lại.
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: S.sm, padding: S.lg }}>
+      {state === 'error' ? (
+        <>
+          <Text v="small" color={C.muted} style={{ textAlign: 'center' }}>
+            Không tải được video. Kiểm tra mạng rồi thử lại.
+          </Text>
+          <Pressable onPress={() => mediaQueue.request([media.uri], { front: true })} hitSlop={8}>
+            <Text v="small" color={C.accent}>
+              Thử lại
             </Text>
-          ) : (
-            <>
-              <ActivityIndicator color={C.accent} />
-              <Text v="small" color={C.muted}>
-                Đang tải video...
-              </Text>
-            </>
-          )}
-        </View>
+          </Pressable>
+        </>
+      ) : (
+        <>
+          <ActivityIndicator color={C.accent} />
+          <Text v="small" color={C.muted}>
+            {state === 'downloading' && percent > 0 ? `Đang tải video... ${percent}%` : 'Đang tải video...'}
+          </Text>
+        </>
       )}
     </View>
   );

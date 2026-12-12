@@ -9,6 +9,7 @@ import { getExercise } from '@/domain/catalog';
 import type { ProgressSuggestion } from '@/domain/progression';
 import { STOP_SIGNS } from '@/domain/safety';
 import type { Block, ExerciseLog, Prescription, SetLog } from '@/domain/types';
+import { prefetchSessions } from '@/state/offline-media';
 import { effectiveSession, planWeek, useStore } from '@/state/store';
 import { Bar, Button, Card, Chip, Icon, Label, Notice, Row, Screen, Text, Wrap } from '@/ui/kit';
 import { useLayout } from '@/ui/layout';
@@ -98,6 +99,8 @@ export default function Workout() {
     [index],
   );
   const steps = useMemo(() => buildSteps(session.blocks), [session]);
+  // Fetch every clip of this session while the warm-up runs, so later exercises play at once.
+  useEffect(() => prefetchSessions([session]), [session]);
   // Pick up a workout that was interrupted (app killed, phone restarted) at the step it reached.
   const [resume] = useState(() => {
     const a = useStore.getState().active;

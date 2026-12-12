@@ -205,6 +205,7 @@ export const ICONS = {
   chevron: { ios: 'chevron.right', android: 'chevron_right' },
   plus: { ios: 'plus', android: 'add' },
   heart: { ios: 'heart.fill', android: 'favorite' },
+  download: { ios: 'arrow.down.circle.fill', android: 'download' },
 } as const;
 
 export function Icon({ name, size = 22, color = C.text }: { name: IconName; size?: number; color?: string }) {
