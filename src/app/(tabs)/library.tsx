@@ -6,7 +6,8 @@ import { EXERCISES } from '@/domain/catalog';
 import { DISCIPLINES, EQUIPMENT, LABELS } from '@/domain/intent';
 import type { Discipline, Equipment } from '@/domain/types';
 import { useStore } from '@/state/store';
-import { Card, Chip, Icon, Label, Row, Screen, Text, Wrap } from '@/ui/kit';
+import { Card, Chip, Grid, Icon, Label, Row, Screen, Text, Wrap } from '@/ui/kit';
+import { useLayout } from '@/ui/layout';
 import { MUSCLE_VI } from '@/ui/plan-view';
 import { C, R, S } from '@/ui/theme';
 
@@ -18,6 +19,7 @@ export default function Library() {
   const [disc, setDisc] = useState<Discipline | null>(null);
   const [mine, setMine] = useState(true);
   const [eq, setEq] = useState<Equipment | null>(null);
+  const { columns } = useLayout();
 
   const list = useMemo(() => {
     const have = new Set<Equipment>(owned);
@@ -58,7 +60,8 @@ export default function Library() {
         </Wrap>
       )}
       <Label>{`${list.length} bài`}</Label>
-      {list.map((e) => (
+      <Grid columns={columns} gap={S.md}>
+        {list.map((e) => (
         <Card key={e.id} onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: e.id } })}>
           <Row style={{ justifyContent: 'space-between' }}>
             <View style={{ flex: 1, gap: 2 }}>
@@ -71,7 +74,8 @@ export default function Library() {
             <Icon name="chevron" size={16} color={C.faint} />
           </Row>
         </Card>
-      ))}
+        ))}
+      </Grid>
     </Screen>
   );
 }

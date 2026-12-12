@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useLayout } from './layout';
 import { C, R, S, T } from './theme';
 
 type Variant = keyof typeof T;
@@ -34,15 +35,18 @@ export function Screen({
   edges?: ('top' | 'bottom')[];
   padded?: boolean;
 }) {
-  const pad = padded ? { padding: S.lg, gap: S.lg } : undefined;
+  const { contentMax, wide } = useLayout();
+  const pad = padded ? { padding: wide ? S.xl : S.lg, gap: S.lg } : undefined;
+  // on a large screen the column is capped and centred instead of stretching edge to edge
+  const width: ViewStyle = contentMax ? { width: '100%', maxWidth: contentMax, alignSelf: 'center' } : {};
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={edges}>
       {scroll ? (
-        <ScrollView contentContainerStyle={[pad, { paddingBottom: 120 }]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[pad, width, { paddingBottom: 120 }]} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
       ) : (
-        <View style={[{ flex: 1 }, pad]}>{children}</View>
+        <View style={[{ flex: 1 }, pad, width]}>{children}</View>
       )}
     </SafeAreaView>
   );
@@ -126,6 +130,20 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
 
 export function Row({ children, gap = S.sm, style }: { children: ReactNode; gap?: number; style?: StyleProp<ViewStyle> }) {
   return <View style={[{ flexDirection: 'row', alignItems: 'center', gap }, style]}>{children}</View>;
+}
+
+/** Cards in `columns` equal columns; one column is a plain stack. */
+export function Grid({ children, columns, gap = S.lg }: { children: ReactNode[]; columns: number; gap?: number }) {
+  if (columns <= 1) return <View style={{ gap }}>{children}</View>;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -gap / 2 }}>
+      {children.map((c, i) => (
+        <View key={i} style={{ width: `${100 / columns}%`, paddingHorizontal: gap / 2, marginBottom: gap }}>
+          {c}
+        </View>
+      ))}
+    </View>
+  );
 }
 
 export function Wrap({ children, gap = S.sm }: { children: ReactNode; gap?: number }) {

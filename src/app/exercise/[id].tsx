@@ -4,12 +4,14 @@ import { Linking, Pressable } from 'react-native';
 import { EXERCISE_BY_ID } from '@/domain/catalog';
 import { LABELS } from '@/domain/intent';
 import { Card, Icon, Label, Notice, Row, Screen, Text, Wrap } from '@/ui/kit';
+import { useLayout } from '@/ui/layout';
 import { ExerciseMedia } from '@/ui/media';
 import { MUSCLE_VI } from '@/ui/plan-view';
 import { C, S } from '@/ui/theme';
 
 export default function ExerciseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { mediaHeight } = useLayout();
   const e = EXERCISE_BY_ID[id];
   if (!e) return null;
   const link = (otherId: string | undefined, label: string) =>
@@ -31,7 +33,7 @@ export default function ExerciseDetail() {
         </Pressable>
       </Row>
       <Text v="h1">{e.name.vi}</Text>
-      <ExerciseMedia exercise={e} />
+      <ExerciseMedia exercise={e} height={mediaHeight} />
 
       <Wrap>
         <Text v="small" color={C.accent}>{`Cơ chính: ${e.primary.map((m) => MUSCLE_VI[m]).join(', ')}`}</Text>

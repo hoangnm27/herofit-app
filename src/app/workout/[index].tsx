@@ -11,6 +11,7 @@ import { STOP_SIGNS } from '@/domain/safety';
 import type { Block, ExerciseLog, Prescription, SetLog } from '@/domain/types';
 import { effectiveSession, planWeek, useStore } from '@/state/store';
 import { Bar, Button, Card, Chip, Icon, Label, Notice, Row, Screen, Text, Wrap } from '@/ui/kit';
+import { useLayout } from '@/ui/layout';
 import { ExerciseMedia } from '@/ui/media';
 import { C, R, S, T } from '@/ui/theme';
 
@@ -275,6 +276,7 @@ function WorkStep({ step, onDone }: { step: Extract<Step, { kind: 'work' }>; onD
   const [running, setRunning] = useState(false);
   const [left] = useCountdown(step.seconds, running, () => onDone({ seconds: step.rx.seconds, pain }));
   const half = Math.floor(step.seconds / 2);
+  const { split, mediaHeight } = useLayout();
 
   useEffect(() => {
     say(ex.name.vi);
@@ -283,9 +285,19 @@ function WorkStep({ step, onDone }: { step: Extract<Step, { kind: 'work' }>; onD
     if (step.rx.perSide && running && left === half && half > 0) say('Đổi bên');
   }, [left, half, running, step.rx.perSide]);
 
-  return (
-    <View style={{ gap: S.md }}>
-      <ExerciseMedia exercise={ex} height={240} />
+  const cues = (
+    <Card>
+      {ex.cues.map((c) => (
+        <Text key={c} v="small">{`- ${c}`}</Text>
+      ))}
+      {ex.mistakes.length > 0 && (
+        <Text v="small" color={C.warn}>{`Tránh: ${ex.mistakes.join('; ')}`}</Text>
+      )}
+    </Card>
+  );
+
+  const controls = (
+    <>
       <View>
         <Label style={{ color: C.accent }}>{`${step.block.circuit ? 'Vòng' : 'Hiệp'} ${step.set}/${step.sets}`}</Label>
         <Text v="h1">{ex.name.vi}</Text>
@@ -295,15 +307,7 @@ function WorkStep({ step, onDone }: { step: Extract<Step, { kind: 'work' }>; onD
             : `${step.rx.reps?.[0]}-${step.rx.reps?.[1]} rep${step.rx.perSide ? ' mỗi bên' : ''}${step.rx.tempo ? `, nhịp ${step.rx.tempo}` : ''}`}
         </Text>
       </View>
-
-      <Card>
-        {ex.cues.map((c) => (
-          <Text key={c} v="small">{`- ${c}`}</Text>
-        ))}
-        {ex.mistakes.length > 0 && (
-          <Text v="small" color={C.warn}>{`Tránh: ${ex.mistakes.join('; ')}`}</Text>
-        )}
-      </Card>
+      {!split && cues}
 
       {step.timed ? (
         <View style={{ alignItems: 'center', gap: S.md }}>
@@ -336,6 +340,25 @@ function WorkStep({ step, onDone }: { step: Extract<Step, { kind: 'work' }>; onD
 
       <Chip label={pain ? 'Có đau khớp trong hiệp này' : 'Đau khớp? Chạm để báo'} selected={pain} onPress={() => setPain((p) => !p)} />
       {!step.timed && <Button title="Xong hiệp" icon="check" onPress={() => onDone({ reps, rir, pain })} />}
+    </>
+  );
+
+  // iPad held sideways: media and cues on the left, counting and buttons on the right, no scrolling mid-set
+  if (split)
+    return (
+      <View style={{ flexDirection: 'row', gap: S.xl, alignItems: 'flex-start' }}>
+        <View style={{ flex: 1.2, gap: S.md }}>
+          <ExerciseMedia exercise={ex} height={mediaHeight} />
+          {cues}
+        </View>
+        <View style={{ flex: 1, gap: S.md }}>{controls}</View>
+      </View>
+    );
+  // phone order: media, title, cues, then the counter
+  return (
+    <View style={{ gap: S.md }}>
+      <ExerciseMedia exercise={ex} height={mediaHeight} />
+      {controls}
     </View>
   );
 }

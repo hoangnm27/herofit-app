@@ -9,7 +9,8 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.personal.herofit"
+      "bundleIdentifier": "com.personal.herofit",
+      "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
