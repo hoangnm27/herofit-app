@@ -1,6 +1,7 @@
 # Builds a standalone release APK on a free GitHub-hosted Linux runner.
 # The JS bundle is inside the APK, so the app runs without Metro or Expo Go.
-# Signed with the Android debug keystore from the Expo template: fine for personal use, not for Play Store.
+# Signed with HeroFit's own release key, kept in repository secrets (HEROFIT_KEYSTORE_BASE64 and friends).
+# The build fails rather than fall back to the public debug key, so every APK can update the one on the phone.
 name: Android APK
 
 on:
@@ -32,11 +33,35 @@ jobs:
       - name: Generate the native Android project
         run: npx expo prebuild --platform android --clean --no-install
 
+      - name: Use the HeroFit release key
+        env:
+          HEROFIT_KEYSTORE_BASE64: ${{ secrets.HEROFIT_KEYSTORE_BASE64 }}
+          HEROFIT_KEYSTORE_FILE: ${{ runner.temp }}/herofit-release.jks
+          HEROFIT_KEYSTORE_PASSWORD: ${{ secrets.HEROFIT_KEYSTORE_PASSWORD }}
+          HEROFIT_KEY_ALIAS: ${{ secrets.HEROFIT_KEY_ALIAS }}
+          HEROFIT_KEY_PASSWORD: ${{ secrets.HEROFIT_KEY_PASSWORD }}
+        run: |
+          printf '%s' "$HEROFIT_KEYSTORE_BASE64" | base64 -d > "$HEROFIT_KEYSTORE_FILE"
+          node scripts/sign-android-release.mjs android/app/build.gradle
+
       - name: Build release APK
+        env:
+          HEROFIT_KEYSTORE_FILE: ${{ runner.temp }}/herofit-release.jks
+          HEROFIT_KEYSTORE_PASSWORD: ${{ secrets.HEROFIT_KEYSTORE_PASSWORD }}
+          HEROFIT_KEY_ALIAS: ${{ secrets.HEROFIT_KEY_ALIAS }}
+          HEROFIT_KEY_PASSWORD: ${{ secrets.HEROFIT_KEY_PASSWORD }}
         run: cd android && ./gradlew assembleRelease -PreactNativeArchitectures=${{ inputs.archs }} --no-daemon
 
       - name: Collect APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk HeroFit.apk
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk HeroFit.apk
+          rm -f "$RUNNER_TEMP/herofit-release.jks"
+
+      - name: Check the signing certificate
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs HeroFit.apk | tee certs.txt
+          if grep -qi "CN=Android Debug" certs.txt; then echo "APK is signed with the debug key"; exit 1; fi
 
       - uses: actions/upload-artifact@v4
         with:
