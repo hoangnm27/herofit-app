@@ -23,7 +23,22 @@ const fileFor = (uri: string) => new File(mediaDir(), mediaFileName(uri));
 // clients to name themselves; wger.de accepts it too.
 const USER_AGENT = 'HeroFit/1.0 (personal fitness app; https://github.com/hoangnm27/herofit-app)';
 
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// The video server sometimes drops a long download (1 of 10 clips on 2026-12-12), so each clip gets
+// three tries before it is marked as failed.
 async function download(uri: string, onProgress: (f: number) => void) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await downloadOnce(uri, onProgress);
+    } catch (e) {
+      if (attempt >= 3) throw e;
+      await wait(2000 * attempt);
+    }
+  }
+}
+
+async function downloadOnce(uri: string, onProgress: (f: number) => void) {
   const part = new File(mediaDir(), `${mediaFileName(uri)}.part`);
   if (part.exists) part.delete();
   await File.downloadFileAsync(uri, part, {

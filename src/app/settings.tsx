@@ -313,7 +313,6 @@ function OfflineVideos() {
         <Button
           title={busy ? `Đang tải ${have}/${videos.length}...` : failed ? 'Tải tiếp' : 'Tải video của kế hoạch'}
           icon="download"
-          loading={busy}
           disabled={busy}
           onPress={() => prefetchSessions(sessions)}
         />
