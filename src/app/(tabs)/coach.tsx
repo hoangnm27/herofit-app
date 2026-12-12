@@ -40,7 +40,7 @@ export default function Coach() {
     try {
       const ai = await currentAi();
       if (!ai) throw new Error('Chưa có API key. Vào Cài đặt để bật AI.');
-      const reply = await coachReply(ai, coachContext(), history);
+      const reply = await coachReply(ai, coachContext(useStore.getState()), history);
       setChat([...history, { role: 'assistant', text: reply }]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

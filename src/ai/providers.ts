@@ -208,6 +208,7 @@ const REVIEW_TASK = `Task: review the user's recent training and propose at most
 - kind "sets": change by 1 (1-5). kind "reps": new repsLow/repsHigh within 4 of the current range. kind "seconds": change by at most 15 s.
 - Pain in 2 or more recent workouts of an exercise: prefer a swap to an easier option and tell the user to see a doctor if pain continues.
 - summary: 2-4 plain sentences in Vietnamese about how training is going, citing numbers. reason: one sentence in Vietnamese citing the data.
+- In summary and reason, name exercises by their Vietnamese name. Never write slot codes, exercise ids or the word "slot".
 Reply with JSON only.`;
 
 /** AI review of the last weeks; only changes that pass validateEdit come back. */
@@ -231,5 +232,8 @@ export async function aiPlanReview(
   }
   const parsed = RawReviewSchema.safeParse(json);
   if (!parsed.success) throw new AiError('AI trả về dữ liệu sai định dạng.');
-  return { summary: stripMarkdown(parsed.data.summary).trim(), edits: acceptEdits(parsed.data.edits, data.slots), source: 'ai' };
+  // models still slip in the internal slot codes now and then ("slot 1.1"); they mean nothing to the user
+  const clean = (t: string) => stripMarkdown(t).replace(/\s*\(?\bslot\s*\d+\.\d+\)?/gi, '').trim();
+  const edits = acceptEdits(parsed.data.edits, data.slots).map((e) => ({ ...e, reason: clean(e.reason) }));
+  return { summary: clean(parsed.data.summary), edits, source: 'ai' };
 }

@@ -145,7 +145,7 @@ describe('history digest for the AI', () => {
     const s = slots[0];
     const logs = [logFor(plan, s, 10, true), logFor(plan, s, 3, false, 12)];
     const d = historyDigest(logs, plan, slots, [{ date: daysAgo(30), waistCm: 84 }, { date: daysAgo(2), waistCm: 82 }], NOW);
-    expect(d).toContain(`${s.code} | ${s.rx.exerciseId}`);
+    expect(d).toContain(`${s.code} | ${s.rx.exerciseId} | ${EXERCISE_BY_ID[s.rx.exerciseId].name.vi}`);
     expect(d).toContain('pain in 1 of 2 workouts');
     expect(d).toContain('waist cm 84 -> 82');
     expect(d.split('\n').length).toBeLessThan(slots.length + 8);

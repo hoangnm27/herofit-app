@@ -117,12 +117,12 @@ export function historyDigest(
   ];
   const feelings = window.map((l) => l.feeling).filter((f): f is NonNullable<typeof f> => !!f);
   if (feelings.length) lines.push(`Average session feeling (1 hard - 5 great): ${(feelings.reduce((a, b) => a + b, 0) / feelings.length).toFixed(1)}.`);
-  lines.push('Main exercises now (code | exercise id | prescription | best set of recent workouts | pain reports):');
+  lines.push('Main exercises now (code | exercise id | Vietnamese name | prescription | best set of recent workouts | pain reports):');
   for (const s of slots) {
     const t = trends.get(s.rx.exerciseId);
     const best = t ? t.points.slice(-5).map((p) => `${fmtDate(p.date)} ${p.value}${t.unit === 's' ? 's' : ''}`).join(', ') : 'not trained yet';
     const p = painCount(window, s.rx.exerciseId);
-    lines.push(`${s.code} | ${s.rx.exerciseId} | ${rxText(s.rx)} | ${best} | pain in ${p.pain} of ${p.done} workouts`);
+    lines.push(`${s.code} | ${s.rx.exerciseId} | ${EXERCISE_BY_ID[s.rx.exerciseId]?.name.vi} | ${rxText(s.rx)} | ${best} | pain in ${p.pain} of ${p.done} workouts`);
   }
   const fields: [MeasureKey, string][] = [
     ['weightKg', 'weight kg'],

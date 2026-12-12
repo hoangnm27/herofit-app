@@ -2,8 +2,7 @@ import { deriveConstraints } from '@/domain/engine';
 import { getExercise } from '@/domain/catalog';
 import { LABELS } from '@/domain/intent';
 import { historyDigest, planSlots } from '@/domain/review';
-import type { Plan, Profile } from '@/domain/types';
-import { useStore } from '@/state/store';
+import type { BodyMeasure, Plan, Prescription, Profile, WorkoutLog } from '@/domain/types';
 
 /** Profile and plan in a few English lines for the AI. No name or other personal identifiers. */
 export function profileContext(profile: Profile, plan: Plan): string {
@@ -16,8 +15,16 @@ export function profileContext(profile: Profile, plan: Plan): string {
 }
 
 /** What the chat coach knows: profile, plan and a digest of the last weeks of training. */
-export function coachContext(now = new Date()): string {
-  const { profile, plan, logs, measures, overrides } = useStore.getState();
+export function coachContext(
+  { profile, plan, logs, measures, overrides }: {
+    profile?: Profile;
+    plan?: Plan;
+    logs: WorkoutLog[];
+    measures: BodyMeasure[];
+    overrides: Record<string, Prescription>;
+  },
+  now = new Date(),
+): string {
   if (!profile || !plan) return 'No profile yet.';
   if (!logs.length) return `${profileContext(profile, plan)}\nNo workouts logged yet.`;
   const slots = planSlots(plan, overrides, deriveConstraints(profile));
