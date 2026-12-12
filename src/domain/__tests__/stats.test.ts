@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { getExercise } from '../catalog';
 import { generatePlan } from '../engine';
 import { evaluateScreening } from '../safety';
-import { exerciseTrends, measureSeries, mondayOf, muscleSetsThisWeek, weeklyTotals } from '../stats';
+import { exerciseTrends, measureSeries, mondayOf, muscleSetsThisWeek, parseMeasureForm, weeklyTotals } from '../stats';
 import type { Plan, Profile, WorkoutLog } from '../types';
 
 const NOW = new Date(2026, 11, 12, 15, 0); // Saturday
@@ -120,5 +120,19 @@ describe('progress stats', () => {
     expect(measureSeries(ms, 'weightKg').map((p) => p.value)).toEqual([71, 70.5, 70]);
     expect(measureSeries(ms, 'ratio').map((p) => p.value)).toEqual([1.37, 1.44]);
     expect(measureSeries(ms, 'chestCm')).toEqual([]);
+  });
+});
+
+describe('measurement form', () => {
+  it('keeps plausible values, rounds to one decimal, skips empty fields', () => {
+    expect(parseMeasureForm({ weightKg: '71,55', waistCm: ' 83 ', chestCm: '' })).toEqual({ values: { weightKg: 71.6, waistCm: 83 }, errors: [] });
+  });
+  it('blocks typos and non-numbers with a message per field', () => {
+    const r = parseMeasureForm({ weightKg: '72112', shoulderCm: 'abc', waistCm: '8496', chestCm: '96' });
+    expect(r.errors).toEqual(['Cân nặng phải từ 10 đến 300 kg.', 'Vòng vai phải từ 40 đến 200 cm.', 'Vòng eo phải từ 30 đến 200 cm.']);
+    expect(r.values).toEqual({ chestCm: 96 });
+  });
+  it('accepts a child\u2019s measurements', () => {
+    expect(parseMeasureForm({ weightKg: '25', waistCm: '52', chestCm: '58' }).errors).toEqual([]);
   });
 });

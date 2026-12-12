@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { Alert, Pressable, TextInput, View } from 'react-native';
 
 import { getExercise } from '@/domain/catalog';
-import { exerciseTrends, measureSeries, muscleSetsThisWeek, weeklyTotals } from '@/domain/stats';
+import { exerciseTrends, measureSeries, muscleSetsThisWeek, parseMeasureForm, weeklyTotals } from '@/domain/stats';
 import type { BodyMeasure, Muscle } from '@/domain/types';
 import { useStore } from '@/state/store';
 import { Columns, TargetRow, Trend } from '@/ui/charts';
@@ -22,6 +22,8 @@ export default function Progress() {
   const measures = useStore((s) => s.measures);
   const logs = useStore((s) => s.logs);
   const addMeasure = useStore((s) => s.addMeasure);
+  const removeMeasure = useStore((s) => s.removeMeasure);
+  const [formErrors, setFormErrors] = useState<string[]>([]);
   const plan = useStore((s) => s.plan);
   const weeks = useMemo(() => weeklyTotals(logs, 8), [logs]);
   const muscles = useMemo(() => muscleSetsThisWeek(logs, plan), [logs, plan]);
@@ -40,14 +42,18 @@ export default function Progress() {
   const firstRatio = first?.shoulderCm && first?.waistCm ? first.shoulderCm / first.waistCm : undefined;
 
   const save = () => {
-    const m: BodyMeasure = { date: new Date().toISOString() };
-    for (const f of FIELDS) {
-      const v = parseFloat((form[f.key] ?? '').replace(',', '.'));
-      if (!Number.isNaN(v) && v > 0) m[f.key] = v;
-    }
-    if (Object.keys(m).length > 1) addMeasure(m);
+    const { values, errors } = parseMeasureForm(form);
+    setFormErrors(errors);
+    if (errors.length || !Object.keys(values).length) return;
+    addMeasure({ date: new Date().toISOString(), ...values });
     setForm({});
   };
+
+  const askRemove = (m: BodyMeasure) =>
+    Alert.alert('Xóa lần đo này?', describeMeasure(m), [
+      { text: 'Hủy', style: 'cancel' },
+      { text: 'Xóa', style: 'destructive', onPress: () => removeMeasure(m.date) },
+    ]);
 
   const totalSets = logs.reduce((s, l) => s + l.exercises.reduce((a, e) => a + e.sets.length, 0), 0);
   const totalMin = logs.reduce((s, l) => s + l.durationMin, 0);
@@ -149,10 +155,31 @@ export default function Progress() {
             </View>
           ))}
         </Row>
+        {formErrors.length > 0 && <Notice tone="bad">{formErrors.join('\n')}</Notice>}
         <Button title="Lưu số đo" onPress={save} />
         <Text v="small" color={C.faint}>
           Đo mỗi 1-2 tuần là đủ. Cân nặng dao động 1-2 kg mỗi ngày do nước, nhìn xu hướng thay vì từng con số.
         </Text>
+        {measures.length > 0 && (
+          <View style={{ gap: S.xs, marginTop: S.xs }}>
+            <Label>Lần đo gần đây</Label>
+            {[...measures]
+              .reverse()
+              .slice(0, 5)
+              .map((m) => (
+                <Row key={m.date} style={{ justifyContent: 'space-between' }}>
+                  <Text v="small" color={C.muted} style={{ flex: 1 }}>
+                    {describeMeasure(m)}
+                  </Text>
+                  <Pressable onPress={() => askRemove(m)} hitSlop={10} accessibilityLabel="Xóa lần đo này">
+                    <Text v="small" color={C.bad}>
+                      Xóa
+                    </Text>
+                  </Pressable>
+                </Row>
+              ))}
+          </View>
+        )}
       </Card>
 
       <Row gap={S.md}>
@@ -186,4 +213,10 @@ export default function Progress() {
       ))}
     </Screen>
   );
+}
+
+function describeMeasure(m: BodyMeasure): string {
+  const day = new Date(m.date).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+  const parts = FIELDS.filter((f) => m[f.key] !== undefined).map((f) => `${f.label.toLowerCase()} ${m[f.key]} ${f.unit}`);
+  return `${day}: ${parts.join(', ')}`;
 }

@@ -129,3 +129,31 @@ export function measureSeries(measures: BodyMeasure[], key: MeasureKey): TrendPo
       .map((m) => ({ date: m.date, value: Math.round((m.shoulderCm! / m.waistCm!) * 100) / 100 }));
   return sorted.filter((m) => typeof m[key] === 'number').map((m) => ({ date: m.date, value: m[key] as number }));
 }
+
+type MeasureField = Exclude<MeasureKey, 'ratio'>;
+
+/** Plausible range of each measure, wide enough for children and large adults. */
+export const MEASURE_LIMITS: Record<MeasureField, { min: number; max: number; label: string; unit: string }> = {
+  weightKg: { min: 10, max: 300, label: 'Cân nặng', unit: 'kg' },
+  shoulderCm: { min: 40, max: 200, label: 'Vòng vai', unit: 'cm' },
+  waistCm: { min: 30, max: 200, label: 'Vòng eo', unit: 'cm' },
+  chestCm: { min: 40, max: 200, label: 'Vòng ngực', unit: 'cm' },
+};
+
+/**
+ * Reads the measurement form. Empty fields are skipped; a field that is not a number or is outside
+ * its plausible range (a typo such as 72112 kg) blocks the save with a message.
+ */
+export function parseMeasureForm(form: Partial<Record<MeasureField, string>>): { values: Omit<BodyMeasure, 'date'>; errors: string[] } {
+  const values: Omit<BodyMeasure, 'date'> = {};
+  const errors: string[] = [];
+  for (const key of Object.keys(MEASURE_LIMITS) as MeasureField[]) {
+    const raw = (form[key] ?? '').trim();
+    if (!raw) continue;
+    const v = Number(raw.replace(',', '.'));
+    const lim = MEASURE_LIMITS[key];
+    if (!Number.isFinite(v) || v < lim.min || v > lim.max) errors.push(`${lim.label} phải từ ${lim.min} đến ${lim.max} ${lim.unit}.`);
+    else values[key] = Math.round(v * 10) / 10;
+  }
+  return { values, errors };
+}

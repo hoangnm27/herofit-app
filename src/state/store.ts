@@ -30,6 +30,7 @@ interface State {
   setProfileAndPlan: (profile: Profile, plan: Plan) => void;
   finishWorkout: (log: WorkoutLog, session: Session) => ProgressSuggestion[];
   addMeasure: (m: BodyMeasure) => void;
+  removeMeasure: (date: string) => void;
   setChat: (chat: ChatMessage[]) => void;
   setAi: (ai: State['ai']) => void;
   saveActive: (a: ActiveWorkout) => void;
@@ -78,6 +79,7 @@ export const useStore = create<State>()(
         return suggestions;
       },
       addMeasure: (m) => set({ measures: [...get().measures, m].sort((a, b) => a.date.localeCompare(b.date)) }),
+      removeMeasure: (date) => set({ measures: get().measures.filter((m) => m.date !== date) }),
       setChat: (chat) => set({ chat: chat.slice(-60) }),
       setAi: (ai) => set({ ai }),
       saveActive: (active) => set({ active }),
