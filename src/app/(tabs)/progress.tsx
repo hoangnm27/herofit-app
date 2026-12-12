@@ -1,36 +1,37 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { getExercise } from '@/domain/catalog';
-import type { BodyMeasure } from '@/domain/types';
+import { exerciseTrends, measureSeries, muscleSetsThisWeek, weeklyTotals } from '@/domain/stats';
+import type { BodyMeasure, Muscle } from '@/domain/types';
 import { useStore } from '@/state/store';
+import { Columns, TargetRow, Trend } from '@/ui/charts';
 import { Bar, Button, Card, Label, Notice, Row, Screen, Text } from '@/ui/kit';
+import { MUSCLE_VI } from '@/ui/plan-view';
 import { C, R, S } from '@/ui/theme';
 
-const FIELDS: { key: keyof Omit<BodyMeasure, 'date'>; label: string; unit: string }[] = [
-  { key: 'weightKg', label: 'Cân nặng', unit: 'kg' },
-  { key: 'shoulderCm', label: 'Vòng vai', unit: 'cm' },
-  { key: 'waistCm', label: 'Vòng eo', unit: 'cm' },
-  { key: 'chestCm', label: 'Vòng ngực', unit: 'cm' },
+const FIELDS: { key: keyof Omit<BodyMeasure, 'date'>; label: string; unit: string; higherIsBetter: boolean | null }[] = [
+  // whether gaining weight is good depends on the goal, so its change is shown without a colour verdict
+  { key: 'weightKg', label: 'Cân nặng', unit: 'kg', higherIsBetter: null },
+  { key: 'shoulderCm', label: 'Vòng vai', unit: 'cm', higherIsBetter: true },
+  { key: 'waistCm', label: 'Vòng eo', unit: 'cm', higherIsBetter: false },
+  { key: 'chestCm', label: 'Vòng ngực', unit: 'cm', higherIsBetter: true },
 ];
-
-function Spark({ values, color }: { values: number[]; color: string }) {
-  if (values.length < 2) return null;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  return (
-    <Row gap={3} style={{ alignItems: 'flex-end', height: 40 }}>
-      {values.slice(-20).map((v, i) => (
-        <View key={i} style={{ flex: 1, height: 6 + ((v - min) / (max - min || 1)) * 34, backgroundColor: color, borderRadius: 3, opacity: 0.5 + (i / values.length) * 0.5 }} />
-      ))}
-    </Row>
-  );
-}
 
 export default function Progress() {
   const measures = useStore((s) => s.measures);
   const logs = useStore((s) => s.logs);
   const addMeasure = useStore((s) => s.addMeasure);
+  const plan = useStore((s) => s.plan);
+  const weeks = useMemo(() => weeklyTotals(logs, 8), [logs]);
+  const muscles = useMemo(() => muscleSetsThisWeek(logs, plan), [logs, plan]);
+  const trends = useMemo(() => exerciseTrends(logs).slice(0, 6), [logs]);
+  const ratioSeries = useMemo(() => measureSeries(measures, 'ratio'), [measures]);
+  const targets = plan
+    ? (Object.entries(plan.weeklySets) as [Muscle, number][])
+        .filter(([m, v]) => m !== 'mobility' && m !== 'cardio' && v >= 2)
+        .sort((a, b) => b[1] - a[1])
+    : [];
   const [form, setForm] = useState<Record<string, string>>({});
 
   const last = measures[measures.length - 1];
@@ -66,22 +67,67 @@ export default function Progress() {
           <Text v="small" color={ratio >= firstRatio ? C.good : C.warn}>{`${ratio >= firstRatio ? '+' : ''}${(ratio - firstRatio).toFixed(2)} so với lần đo đầu`}</Text>
         )}
         <Bar value={ratio ?? 0} max={1.7} />
+        {ratioSeries.length > 1 && <Trend points={ratioSeries} unit="" />}
         <Text v="small" color={C.faint}>
           Đo vòng vai quanh chỗ rộng nhất của bắp vai, vòng eo ngang rốn, buổi sáng trước khi ăn. Tỉ lệ càng cao thì hình chữ V
           càng rõ. Con số lý tưởng 1.6 chỉ để tham khảo về thẩm mỹ, không phải chỉ số sức khỏe.
         </Text>
       </Card>
 
+      {plan && targets.length > 0 && (
+        <Card>
+          <Text v="h3">Tuần này theo nhóm cơ</Text>
+          <Text v="small" color={C.muted}>
+            Số hiệp bài chính đã tập từ thứ Hai, so với kế hoạch. Bài phụ trợ tính nửa hiệp cho cơ phụ.
+          </Text>
+          {targets.map(([m, v]) => (
+            <TargetRow key={m} label={MUSCLE_VI[m]} value={muscles[m] ?? 0} target={v} />
+          ))}
+        </Card>
+      )}
+
+      {logs.length > 0 && (
+        <Card>
+          <Text v="h3">Số buổi mỗi tuần</Text>
+          <Columns
+            values={weeks.map((w) => w.sessions)}
+            labels={weeks.map((w) => w.label)}
+            unit="buổi"
+            target={plan?.schedule.length}
+            targetLabel={plan ? `kế hoạch ${plan.schedule.length} buổi` : undefined}
+          />
+          <Text v="small" color={C.faint}>
+            8 tuần gần nhất, mỗi cột là một tuần bắt đầu từ thứ Hai. Chạm vào cột để xem số.
+          </Text>
+        </Card>
+      )}
+
+      {trends.length > 0 && (
+        <Card>
+          <Text v="h3">Tiến bộ từng bài</Text>
+          <Text v="small" color={C.muted}>
+            Hiệp tốt nhất mỗi buổi (nhiều rep nhất hoặc giữ lâu nhất), không tính hiệp báo đau. Rep tăng dần là dấu hiệu sẵn sàng
+            lên tạ hoặc lên biến thể khó hơn.
+          </Text>
+          {trends.map((t) => (
+            <View key={t.exerciseId} style={{ gap: 4, marginTop: S.xs }}>
+              <Text v="small">{getExercise(t.exerciseId).name.vi}</Text>
+              <Trend points={t.points} unit={t.unit} />
+            </View>
+          ))}
+        </Card>
+      )}
+
       {FIELDS.map((f) => {
-        const series = measures.map((m) => m[f.key]).filter((v): v is number => typeof v === 'number');
+        const series = measureSeries(measures, f.key);
         if (!series.length) return null;
         return (
           <Card key={f.key}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Text v="h3">{f.label}</Text>
-              <Text v="h3" color={C.accent}>{`${series[series.length - 1]} ${f.unit}`}</Text>
+              <Text v="h3" color={C.accent}>{`${series[series.length - 1].value} ${f.unit}`}</Text>
             </Row>
-            <Spark values={series} color={f.key === 'waistCm' || f.key === 'weightKg' ? C.info : C.accent} />
+            <Trend points={series} unit={f.unit} higherIsBetter={f.higherIsBetter} />
           </Card>
         );
       })}
