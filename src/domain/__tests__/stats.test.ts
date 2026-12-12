@@ -89,10 +89,26 @@ describe('progress stats', () => {
       log(new Date(2026, 11, 5), 's', [{ exerciseId: 'goblet_squat', sets: [{ reps: 15, pain: true }, { reps: 10 }] }]),
       log(new Date(2026, 11, 6), 's', [{ exerciseId: 'db_lateral_raise', sets: sets(12) }]),
     ];
+    // sessions unknown to any plan: rep-based exercises only
     const t = exerciseTrends(logs);
-    expect(t.map((x) => x.exerciseId)).toEqual(['goblet_squat', 'plank']);
+    expect(t.map((x) => x.exerciseId)).toEqual(['goblet_squat']);
     expect(t[0]).toMatchObject({ unit: 'rep', points: [{ value: 7 }, { value: 9 }, { value: 10 }] });
-    expect(t[1]).toMatchObject({ unit: 's', points: [{ value: 25 }, { value: 40 }] });
+  });
+
+  it('follows main exercises, timed ones included, and skips warm-up moves', () => {
+    const p = plan();
+    const s = p.sessions[0];
+    const main = s.blocks.find((b) => b.kind === 'main')!.items[0].exerciseId;
+    const warm = s.blocks.find((b) => b.kind === 'warmup')!.items[0].exerciseId;
+    const logs = [new Date(2026, 11, 1), new Date(2026, 11, 4)].map((d, i) =>
+      log(d, s.id, [
+        { exerciseId: warm, sets: [{ seconds: 45 }] },
+        { exerciseId: main, sets: sets(8 + i) },
+      ]),
+    );
+    const t = exerciseTrends(logs, p);
+    expect(t.map((x) => x.exerciseId)).toEqual([main]);
+    expect(t[0].points.map((x) => x.value)).toEqual([8, 9]);
   });
 
   it('builds measure series in date order and the shoulder to waist ratio', () => {

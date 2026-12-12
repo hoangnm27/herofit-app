@@ -25,7 +25,7 @@ export default function Progress() {
   const plan = useStore((s) => s.plan);
   const weeks = useMemo(() => weeklyTotals(logs, 8), [logs]);
   const muscles = useMemo(() => muscleSetsThisWeek(logs, plan), [logs, plan]);
-  const trends = useMemo(() => exerciseTrends(logs).slice(0, 6), [logs]);
+  const trends = useMemo(() => exerciseTrends(logs, plan).slice(0, 6), [logs, plan]);
   const ratioSeries = useMemo(() => measureSeries(measures, 'ratio'), [measures]);
   const targets = plan
     ? (Object.entries(plan.weeklySets) as [Muscle, number][])

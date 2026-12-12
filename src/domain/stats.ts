@@ -49,9 +49,7 @@ export function weeklyTotals(logs: WorkoutLog[], weeks: number, now = new Date()
 export function muscleSetsThisWeek(logs: WorkoutLog[], plan: Plan | undefined, now = new Date()): Partial<Record<Muscle, number>> {
   const from = mondayOf(now).getTime();
   const to = from + 7 * DAY;
-  const mainBySession = new Map<string, Set<string>>();
-  for (const s of plan?.sessions ?? [])
-    mainBySession.set(s.id, new Set(s.blocks.filter((b) => b.kind === 'main').flatMap((b) => b.items.map((rx) => rx.exerciseId))));
+  const mainBySession = mainExercises(plan);
   const out: Partial<Record<Muscle, number>> = {};
   for (const l of logs) {
     const t = new Date(l.date).getTime();
@@ -80,14 +78,27 @@ export interface ExerciseTrend {
   points: TrendPoint[];
 }
 
+/** Exercise ids of each session's main blocks, by session id. */
+function mainExercises(plan: Plan | undefined): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const s of plan?.sessions ?? [])
+    out.set(s.id, new Set(s.blocks.filter((b) => b.kind === 'main').flatMap((b) => b.items.map((rx) => rx.exerciseId))));
+  return out;
+}
+
 /**
- * Best set (most reps, or longest hold) per workout for every exercise done in at least
- * `minWorkouts` workouts, most recently trained first. Sets marked painful are left out.
+ * Best set (most reps, or longest hold) per workout for every main exercise done in at least
+ * `minWorkouts` workouts, most recently trained first. Sets marked painful are left out. Warm-up and
+ * cool-down moves are skipped: their time is fixed, so they show no progress. A session the plan
+ * does not know (an older plan) keeps its rep-based exercises.
  */
-export function exerciseTrends(logs: WorkoutLog[], minWorkouts = 2): ExerciseTrend[] {
+export function exerciseTrends(logs: WorkoutLog[], plan?: Plan, minWorkouts = 2): ExerciseTrend[] {
+  const mainBySession = mainExercises(plan);
   const by = new Map<string, ExerciseTrend & { last: number }>();
   for (const l of [...logs].sort((a, b) => a.date.localeCompare(b.date))) {
+    const main = mainBySession.get(l.sessionId);
     for (const e of l.exercises) {
+      if (main ? !main.has(e.exerciseId) : EXERCISE_BY_ID[e.exerciseId]?.mode !== 'reps') continue;
       const ok = e.sets.filter((s) => !s.pain);
       const reps = ok.map((s) => s.reps).filter((v): v is number => typeof v === 'number');
       const secs = ok.map((s) => s.seconds).filter((v): v is number => typeof v === 'number');
