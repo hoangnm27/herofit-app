@@ -10,7 +10,7 @@ import { fmtTime } from '@/domain/reminders';
 import { askNotificationPermission, sendTestReminder } from '@/notify/reminders';
 import { applyBackup, describeBackup, exportBackup, pickBackup } from '@/state/backup-io';
 import { loadApiKey, saveApiKey } from '@/state/secrets';
-import { clearOfflineMedia, mediaQueue, offlineBytes, prefetchSessions, useMediaQueue } from '@/state/offline-media';
+import { clearOfflineMedia, prefetchSessions, useOfflineSummary } from '@/state/offline-media';
 import { effectiveSession, planWeek, useStore } from '@/state/store';
 import { Button, Card, Chip, Icon, Label, Notice, Row, Screen, Text, Wrap } from '@/ui/kit';
 import { C, R, S } from '@/ui/theme';
@@ -286,17 +286,16 @@ export default function Settings() {
 
 /** Download every clip of the plan so workouts play without a network. */
 function OfflineVideos() {
-  useMediaQueue();
   const plan = useStore((s) => s.plan);
   const overrides = useStore((s) => s.overrides);
   const sessions = useMemo(() => (plan ? plan.sessions.map((s) => effectiveSession(s, overrides, planWeek(plan))) : []), [plan, overrides]);
   const videos = useMemo(() => sessionMedia(sessions).videos, [sessions]);
+  const { states, bytes } = useOfflineSummary(videos);
   if (!plan || !videos.length) return null;
-  const states = videos.map((u) => mediaQueue.status(u).state);
   const have = states.filter((x) => x === 'local').length;
   const busy = states.some((x) => x === 'queued' || x === 'downloading');
   const failed = states.filter((x) => x === 'error').length;
-  const mb = Math.round(offlineBytes() / 1e6);
+  const mb = Math.round(bytes / 1e6);
   const clear = () =>
     Alert.alert('Xóa video đã tải?', 'Lần tập sau app sẽ tải lại video khi cần.', [
       { text: 'Hủy', style: 'cancel' },

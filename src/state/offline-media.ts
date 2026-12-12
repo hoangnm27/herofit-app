@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 
 import { mediaFileName, sessionMedia } from '@/domain/offline-media';
 import type { Session } from '@/domain/types';
-import { createMediaQueue } from './media-queue';
+import { createMediaQueue, type MediaState } from './media-queue';
 
 // Videos live in the document folder, which the system does not clear, so a downloaded plan keeps
 // working offline. wger.de serves about 270 KB/s (measured 2026-12-12), so a 9 MB clip takes ~30 s.
@@ -19,10 +19,15 @@ function mediaDir(): Directory {
 
 const fileFor = (uri: string) => new File(mediaDir(), mediaFileName(uri));
 
+// Wikimedia refuses the default Android HTTP client name (403, measured 2026-12-12) and asks
+// clients to name themselves; wger.de accepts it too.
+const USER_AGENT = 'HeroFit/1.0 (personal fitness app; https://github.com/hoangnm27/herofit-app)';
+
 async function download(uri: string, onProgress: (f: number) => void) {
   const part = new File(mediaDir(), `${mediaFileName(uri)}.part`);
   if (part.exists) part.delete();
   await File.downloadFileAsync(uri, part, {
+    headers: { 'User-Agent': USER_AGENT },
     idempotent: true,
     onProgress: ({ bytesWritten, totalBytes }) => totalBytes > 0 && onProgress(bytesWritten / totalBytes),
   });
@@ -42,9 +47,29 @@ export function localVideoUri(uri: string): string | undefined {
   return mediaQueue.status(uri).state === 'local' ? fileFor(uri).uri : undefined;
 }
 
-/** Re-renders the caller whenever a download starts, moves or ends. */
-export function useMediaQueue(): number {
-  return useSyncExternalStore(mediaQueue.subscribe, mediaQueue.version);
+// The React Compiler memoizes plain calls such as mediaQueue.status(uri) on their arguments, so
+// a component must read the queue through these hooks, whose values change when the queue does.
+
+/** Download state of one clip; re-renders the caller when it changes. */
+export function useMediaStatus(uri: string): { state: MediaState; percent: number } {
+  const key = useSyncExternalStore(mediaQueue.subscribe, () => {
+    const s = mediaQueue.status(uri);
+    return `${s.state}:${s.percent}`;
+  });
+  const [state, percent] = key.split(':');
+  return { state: state as MediaState, percent: Number(percent) };
+}
+
+/** Download states of many clips and the bytes on the device; re-renders the caller when they change. */
+export function useOfflineSummary(uris: string[]): { states: MediaState[]; bytes: number } {
+  const version = useSyncExternalStore(mediaQueue.subscribe, mediaQueue.version);
+  return offlineSummary(uris, version);
+}
+
+// `version` is only there so a memoizing compiler recomputes this when the queue changes.
+function offlineSummary(uris: string[], version: number): { states: MediaState[]; bytes: number } {
+  void version;
+  return { states: uris.map((u) => mediaQueue.status(u).state), bytes: offlineBytes() };
 }
 
 /** Starts downloading every video and picture the sessions use, in session order. */

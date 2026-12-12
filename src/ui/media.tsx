@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import type { Exercise, Media } from '@/domain/types';
-import { localVideoUri, mediaQueue, useMediaQueue } from '@/state/offline-media';
+import { localVideoUri, mediaQueue, useMediaStatus } from '@/state/offline-media';
 import { Icon, Row, Text } from './kit';
 import { C, R, S } from './theme';
 
@@ -22,8 +22,7 @@ function LocalVideo({ uri }: { uri: string }) {
  * of any background prefetch) and shows the progress; after that it plays offline.
  */
 function Video({ media }: { media: Media }) {
-  useMediaQueue();
-  const { state, percent } = mediaQueue.status(media.uri);
+  const { state, percent } = useMediaStatus(media.uri);
   useEffect(() => {
     mediaQueue.request([media.uri], { front: true });
   }, [media.uri]);
