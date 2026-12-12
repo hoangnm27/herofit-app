@@ -5,6 +5,8 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import type { Exercise, Media } from '@/domain/types';
 import { localVideoUri, mediaQueue, useMediaStatus } from '@/state/offline-media';
+import { FIGURES } from './figure/animations';
+import { FigureView } from './figure/FigureView';
 import { Icon, Row, Text } from './kit';
 import { C, R, S } from './theme';
 
@@ -59,12 +61,33 @@ export function ExerciseMedia({ exercise, height = 230 }: { exercise: Exercise; 
   const [i, setI] = useState(0);
   const m = list[i];
 
+  const figure = FIGURES[exercise.id];
+  if (!m && figure)
+    return (
+      <View style={{ gap: S.xs }}>
+        <View
+          style={{ height, borderRadius: R.lg, overflow: 'hidden', backgroundColor: C.surface2, padding: S.md }}
+          accessible
+          accessibilityLabel={`Hình minh họa động tác: ${figure.caption ?? exercise.name.vi}`}>
+          <FigureView anim={figure} />
+        </View>
+        {figure.caption && (
+          <Text v="small" color={C.muted}>
+            {figure.caption}
+          </Text>
+        )}
+        <Text v="small" color={C.faint}>
+          Hình minh họa do HeroFit vẽ, chưa có video miễn phí đạt chuẩn cho bài này.
+        </Text>
+      </View>
+    );
+
   if (!m)
     return (
       <View style={{ height: height * 0.6, borderRadius: R.lg, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center', gap: S.sm, padding: S.lg }}>
         <Icon name="library" size={40} color={C.faint} />
         <Text v="small" color={C.muted} style={{ textAlign: 'center' }}>
-          Chưa có video miễn phí đạt chuẩn cho bài này. Làm theo các bước bên dưới. Mô hình 3D sẽ có ở bản sau.
+          Chưa có video miễn phí đạt chuẩn cho bài này. Làm theo các bước bên dưới.
         </Text>
       </View>
     );
