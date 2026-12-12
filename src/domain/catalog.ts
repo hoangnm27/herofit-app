@@ -39,6 +39,16 @@ const photo = (path: string, author: string, license: string, width: number, app
   };
 };
 
+/** Commons video served as its MPEG-4 transcode, which both iOS and Android play (the original is WebM). */
+const commonsClip = (path: string, transcode: string, author: string, license: string, approximate = false): Media => {
+  const file = path.split('/').pop() ?? '';
+  return {
+    kind: 'video',
+    uri: `https://upload.wikimedia.org/wikipedia/commons/transcoded/${path}/${file}.${transcode}`,
+    credit: { author, license, source: `https://commons.wikimedia.org/wiki/File:${decodeURIComponent(file)}` },
+    approximate,
+  };
+};
 const CDC = 'CDC (US government)';
 const W = 'Wensceslao';
 const M = {
@@ -85,6 +95,11 @@ const M = {
   child: photo('0/0b/Balasana.JPG', 'Iveto', 'CC BY-SA 4.0', 1737),
   mountain: photo('6/6f/Tadasana_Yoga-Asana_Nina-Mel.jpg', 'Kennguru', 'CC BY 3.0', 800),
   chestStretch: commons('4/41/Chest_stretch-CDC_strength_training_for_older_adults.gif', CDC, 'Public domain', true),
+  // Read from the Commons API on 2026-12-12 (licence in extmetadata).
+  marchApprox: commons('4/4e/High_knees.gif', W, 'CC BY-SA 4.0', true),
+  supineTwist: photo('5/55/Waist_Rotating_Pose.jpg', 'Satheesan.vn', 'CC BY-SA 3.0', 1024),
+  lowLungeReach: photo('d/d3/Low_Lunge.jpg', 'BameSanah88', 'CC BY-SA 4.0', 1124, true),
+  suitcaseCarry: commonsClip('1/1c/Kettlebell_Farmer_Walks.webm', '360p.mpeg4.mov', 'Taco fleur', 'CC BY-SA 4.0'),
   proneExt: commons('2/2f/Floor_back_extensions-CDC_strength_training_for_older_adults.gif', CDC, 'Public domain', true),
 };
 
@@ -114,7 +129,7 @@ export const EXERCISES: Exercise[] = [
     cues: ['Chống tay dưới vai, gối dưới hông', 'Hít vào: võng lưng xuống, ngẩng đầu', 'Thở ra: cong lưng lên, cúi đầu'],
   }),
   ex({
-    id: 'worlds_greatest_stretch', name: { vi: 'Giãn cơ tổng hợp', en: "World's greatest stretch" },
+    id: 'worlds_greatest_stretch', media: [M.lowLungeReach], name: { vi: 'Giãn cơ tổng hợp', en: "World's greatest stretch" },
     disciplines: ['mobility'], pattern: 'mobility', primary: ['mobility'], difficulty: 2, minAge: 10, mode: 'time',
     stresses: ['hip'],
     cues: ['Bước dài về trước thành tư thế lunge', 'Khuỷu tay cùng bên hạ xuống sát bàn chân', 'Mở ngực, xoay tay lên trần'],
@@ -125,7 +140,7 @@ export const EXERCISES: Exercise[] = [
     cues: ['Nằm nghiêng, gối gập 90 độ', 'Mở tay trên ra sau, mắt nhìn theo tay', 'Giữ gối dính sát sàn'],
   }),
   ex({
-    id: 'march_in_place', name: { vi: 'Đi bộ tại chỗ', en: 'March in place' }, disciplines: ['hiit', 'mobility', 'kids'],
+    id: 'march_in_place', media: [M.marchApprox], name: { vi: 'Đi bộ tại chỗ', en: 'March in place' }, disciplines: ['hiit', 'mobility', 'kids'],
     pattern: 'conditioning', primary: ['cardio'], difficulty: 1, minAge: 5, mode: 'time', impact: 'low',
     cues: ['Nâng gối ngang hông', 'Đánh tay theo nhịp', 'Thở đều'],
   }),
@@ -547,7 +562,7 @@ export const EXERCISES: Exercise[] = [
     mode: 'time', stresses: ['shoulder'], cues: ['Khuỷu dưới vai', 'Hông nâng cao, thân thẳng', 'Dễ hơn: chống gối'],
   }),
   ex({
-    id: 'suitcase_carry', name: { vi: 'Xách tạ đi bộ 1 bên', en: 'Suitcase carry' }, disciplines: ['strength'],
+    id: 'suitcase_carry', media: [M.suitcaseCarry], name: { vi: 'Xách tạ đi bộ 1 bên', en: 'Suitcase carry' }, disciplines: ['strength'],
     pattern: 'core_rotation', primary: ['obliques', 'forearms'], secondary: ['upper_back'], requires: ['dumbbell'],
     unilateral: true, difficulty: 1, mode: 'time',
     cues: ['Xách tạ một bên như xách vali', 'Thân thẳng, không nghiêng về bên tạ', 'Đi chậm, đổi tay sau mỗi hiệp'],
@@ -621,7 +636,7 @@ export const EXERCISES: Exercise[] = [
     cues: ['Ngồi duỗi chân, gối có thể hơi cong', 'Gập từ hông, không gù lưng', 'Không ép quá mức đau'],
   }),
   ex({
-    id: 'supine_twist', name: { vi: 'Xoay vặn nằm ngửa', en: 'Supine twist' }, disciplines: ['yoga', 'mobility'],
+    id: 'supine_twist', media: [M.supineTwist], name: { vi: 'Xoay vặn nằm ngửa', en: 'Supine twist' }, disciplines: ['yoga', 'mobility'],
     pattern: 'yoga_pose', primary: ['mobility', 'obliques'], difficulty: 1, minAge: 7, mode: 'time', supine: true,
     cues: ['Nằm ngửa, gối gập sang một bên', 'Vai giữ trên sàn', 'Đổi bên'],
   }),
