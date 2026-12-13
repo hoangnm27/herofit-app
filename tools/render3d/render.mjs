@@ -34,5 +34,5 @@ console.log(JSON.stringify(info));
 console.log(`${name}: ${list.length} frames, ${info.seconds}s loop, ${((Date.now() - t0) / 1000).toFixed(1)}s render`);
 await browser.close();
 if (!only) {
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '30', '-i', `${dir}/f%04d.png`, '-vf', 'scale=720:-2:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${process.env.OUT || 'out'}/${name}.mp4`]);
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '30', '-i', `${dir}/f%04d.png`, '-vf', 'scale=720:-2:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-pix_fmt', 'yuv420p', '-colorspace', 'smpte170m', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-movflags', '+faststart', `${process.env.OUT || 'out'}/${name}.mp4`]);
 }
