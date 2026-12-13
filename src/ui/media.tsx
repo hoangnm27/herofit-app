@@ -72,7 +72,7 @@ export function ExerciseMedia({ exercise, height = 230 }: { exercise: Exercise; 
     const cur = views[view % views.length];
     // the clips are 4:3: size the card to them so no bars show; same height as other media on a phone,
     // a little bigger on a tablet where the card is wide
-    const clipH = Math.min((boxW * 3) / 4, Platform.isPad ? height * 1.6 : height);
+    const clipH = Math.min((boxW * 3) / 4, Platform.OS === 'ios' && Platform.isPad ? height * 1.6 : height);
     return (
       <View style={{ gap: S.xs }} onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
         <View
