@@ -82,7 +82,8 @@ export const DONE_BAR = 'herofit-done-bar';
 
 /** A "Xong" bar above the iOS number pad. Render once in a screen whose fields use DONE_BAR. */
 export function DoneBar() {
-  if (Platform.OS !== 'ios') return null;
+  // the iPad number pad is a popover that closes on a tap outside; a bar there only covers the form
+  if (Platform.OS !== 'ios' || Platform.isPad) return null;
   return (
     <InputAccessoryView nativeID={DONE_BAR}>
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', backgroundColor: C.surface2, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border }}>
@@ -200,6 +201,10 @@ export function Label({ children, style }: { children: ReactNode; style?: StyleP
   );
 }
 
+/** Text with {values} in it arrives as an array of strings and numbers; it still needs a <Text>. */
+const isPlainText = (c: ReactNode): boolean =>
+  typeof c === 'string' || typeof c === 'number' || (Array.isArray(c) && c.length > 0 && c.every((x) => typeof x === 'string' || typeof x === 'number'));
+
 export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'bad' | 'good'; children: ReactNode }) {
   const map = {
     info: [C.surface2, C.info],
@@ -210,7 +215,7 @@ export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warn' | '
   const [bg, fg] = map[tone];
   return (
     <View style={[styles.notice, { backgroundColor: bg, borderLeftColor: fg }]}>
-      {typeof children === 'string' ? <Text v="small">{children}</Text> : children}
+      {isPlainText(children) ? <Text v="small">{children}</Text> : children}
     </View>
   );
 }
