@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 import { profileContext } from '@/ai/context';
 import { aiPlanReview } from '@/ai/providers';
 import { deriveConstraints } from '@/domain/engine';
+import { dayMonth } from '@/domain/format';
 import { describeEdit, planSlots, rulesReview, type PlanEdit, type Review } from '@/domain/review';
 import { currentAi } from '@/state/secrets';
 import { canUndo, useStore } from '@/state/store';
@@ -77,7 +78,7 @@ export default function ReviewScreen() {
       ) : !enough ? (
         <Notice>Cần ít nhất {MIN_WORKOUTS} buổi tập của kế hoạch này để xem lại. Hiện có {planLogs.length}.</Notice>
       ) : (
-        <Button title={review ? 'Xem lại lần nữa' : 'Bắt đầu xem lại'} icon="coach" onPress={run} loading={busy} />
+        <Button title={review ? 'Xem lại lần nữa' : 'Bắt đầu xem lại'} icon="coach" kind={review ? 'secondary' : 'primary'} onPress={run} loading={busy} />
       )}
 
       {aiError && (
@@ -141,11 +142,19 @@ export default function ReviewScreen() {
               <Row key={c.at} style={{ justifyContent: 'space-between' }}>
                 <View style={{ flex: 1 }}>
                   <Text v="small">
-                    {new Date(c.at).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}: {d.title} - {d.change}
+                    {dayMonth(c.at)}: {d.title} - {d.change}
                   </Text>
                 </View>
                 {undoable ? (
-                  <Text v="small" color={C.accent} onPress={() => undoPlanChange(c.at)} accessibilityRole="button">
+                  <Text
+                    v="small"
+                    color={C.accent}
+                    onPress={() => {
+                      undoPlanChange(c.at);
+                      // the matching card of this review offers the change again
+                      setDecided(({ [c.key]: _, ...rest }) => rest);
+                    }}
+                    accessibilityRole="button">
                     Hoàn tác
                   </Text>
                 ) : (

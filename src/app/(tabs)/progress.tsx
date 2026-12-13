@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Alert, Pressable, TextInput, View } from 'react-native';
 
 import { getExercise } from '@/domain/catalog';
+import { dayMonth, weekdayDayMonth } from '@/domain/format';
 import { exerciseTrends, measureSeries, muscleSetsThisWeek, parseMeasureForm, weeklyTotals } from '@/domain/stats';
 import type { BodyMeasure, Muscle } from '@/domain/types';
 import { useStore } from '@/state/store';
@@ -201,7 +202,7 @@ export default function Progress() {
       {[...logs].reverse().slice(0, 20).map((l) => (
         <Card key={l.id}>
           <Row style={{ justifyContent: 'space-between' }}>
-            <Text v="h3">{new Date(l.date).toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit' })}</Text>
+            <Text v="h3">{weekdayDayMonth(l.date)}</Text>
             <Text v="small" color={C.muted}>{`${l.durationMin} phút`}</Text>
           </Row>
           {l.exercises.map((e) => (
@@ -216,7 +217,7 @@ export default function Progress() {
 }
 
 function describeMeasure(m: BodyMeasure): string {
-  const day = new Date(m.date).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+  const day = dayMonth(m.date);
   const parts = FIELDS.filter((f) => m[f.key] !== undefined).map((f) => `${f.label.toLowerCase()} ${m[f.key]} ${f.unit}`);
   return `${day}: ${parts.join(', ')}`;
 }

@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
@@ -82,35 +83,45 @@ function bounds(anim: FigureAnimation) {
   return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + pad * 2, h: y1 - y0 + pad * 2 };
 }
 
+/** Longest bone (torso, 30 units) plus its rounded ends; shorter bones scale this width down. */
+const BASE_LEN = 30 + TORSO;
+
+/**
+ * One bone. Only transforms change from frame to frame (no width, left or top), so moving it needs no
+ * layout pass: the view keeps a fixed size and is moved, turned and scaled to length.
+ */
 function Bone({ pts, a, b, width, color, f }: { pts: SharedValue<Points>; a: Key; b: Key; width: number; color: string; f: Frame }) {
+  const t = width * f.scale;
+  const base = BASE_LEN * f.scale;
   const style = useAnimatedStyle(() => {
     const p = pts.value[a];
     const q = pts.value[b];
     const dx = (q[0] - p[0]) * f.scale;
     const dy = (q[1] - p[1]) * f.scale;
     const len = Math.sqrt(dx * dx + dy * dy);
-    const t = width * f.scale;
     return {
       opacity: len < 0.5 ? 0 : 1,
-      width: len + t,
-      left: (p[0] + q[0]) / 2 * f.scale + f.ox - (len + t) / 2,
-      top: (p[1] + q[1]) / 2 * f.scale + f.oy - t / 2,
-      transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }],
+      transform: [
+        { translateX: ((p[0] + q[0]) / 2) * f.scale + f.ox - base / 2 },
+        { translateY: ((p[1] + q[1]) / 2) * f.scale + f.oy - t / 2 },
+        { rotate: `${Math.atan2(dy, dx)}rad` },
+        { scaleX: (len + t) / base },
+      ],
     };
   });
-  return <Animated.View style={[{ position: 'absolute', height: width * f.scale, borderRadius: (width * f.scale) / 2, backgroundColor: color }, style]} />;
+  return <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: base, height: t, borderRadius: t / 2, backgroundColor: color }, style]} />;
 }
 
 function Head({ pts, f }: { pts: SharedValue<Points>; f: Frame }) {
   const r = HEAD_R * f.scale;
   const style = useAnimatedStyle(() => ({
-    left: pts.value.head[0] * f.scale + f.ox - r,
-    top: pts.value.head[1] * f.scale + f.oy - r,
+    transform: [{ translateX: pts.value.head[0] * f.scale + f.ox - r }, { translateY: pts.value.head[1] * f.scale + f.oy - r }],
   }));
-  return <Animated.View style={[{ position: 'absolute', width: r * 2, height: r * 2, borderRadius: r, backgroundColor: C.accent }, style]} />;
+  return <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: r * 2, height: r * 2, borderRadius: r, backgroundColor: C.accent }, style]} />;
 }
 
 function Band({ pts, f }: { pts: SharedValue<Points>; f: Frame }) {
+  const base = 100 * f.scale;
   const style = useAnimatedStyle(() => {
     const p = pts.value.band;
     if (!p) return { opacity: 0 };
@@ -120,13 +131,15 @@ function Band({ pts, f }: { pts: SharedValue<Points>; f: Frame }) {
     const len = Math.sqrt(dx * dx + dy * dy);
     return {
       opacity: 1,
-      width: len,
-      left: (p[0] + q[0]) / 2 * f.scale + f.ox - len / 2,
-      top: (p[1] + q[1]) / 2 * f.scale + f.oy - 1,
-      transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }],
+      transform: [
+        { translateX: ((p[0] + q[0]) / 2) * f.scale + f.ox - base / 2 },
+        { translateY: ((p[1] + q[1]) / 2) * f.scale + f.oy - 1 },
+        { rotate: `${Math.atan2(dy, dx)}rad` },
+        { scaleX: len / base },
+      ],
     };
   });
-  return <Animated.View style={[{ position: 'absolute', height: 2, backgroundColor: C.good }, style]} />;
+  return <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: base, height: 2, backgroundColor: C.good }, style]} />;
 }
 
 function PropView({ prop, f, width }: { prop: Prop; f: Frame; width: number }) {
@@ -156,16 +169,18 @@ export function FigureView({ anim }: { anim: FigureAnimation }) {
   const box = useMemo(() => bounds(anim), [anim]);
   const total = useMemo(() => loopSeconds(anim.frames), [anim]);
   const reduced = useReducedMotion();
+  // a screen under another one in the stack keeps its views mounted; stop the clock while it is hidden
+  const focused = useIsFocused();
   const clock = useSharedValue(0);
   const frames = anim.frames;
   const view = anim.view;
 
   useEffect(() => {
-    if (reduced) return;
+    if (reduced || !focused) return;
     clock.value = 0;
     clock.value = withRepeat(withTiming(total, { duration: total * 1000, easing: Easing.linear }), -1, false);
     return () => cancelAnimation(clock);
-  }, [clock, total, reduced]);
+  }, [clock, total, reduced, focused]);
 
   const pts = useDerivedValue(() => solve(poseAt(frames, clock.value), view));
 
