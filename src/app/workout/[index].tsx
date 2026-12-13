@@ -3,12 +3,13 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { Alert, AppState, Pressable, View } from 'react-native';
 
 import { getExercise } from '@/domain/catalog';
 import type { ProgressSuggestion } from '@/domain/progression';
 import { STOP_SIGNS } from '@/domain/safety';
 import type { Block, ExerciseLog, Prescription, SetLog } from '@/domain/types';
+import { askRestNotifications, cancelRestEnd, scheduleRestEnd } from '@/notify/rest';
 import { prefetchSessions } from '@/state/offline-media';
 import { effectiveSession, planWeek, useStore } from '@/state/store';
 import { Bar, Button, Card, Chip, Icon, Label, Notice, Row, Screen, Text, Wrap } from '@/ui/kit';
@@ -58,15 +59,16 @@ function say(text: string) {
 function useCountdown(seconds: number, running: boolean, onDone: () => void) {
   // each step remounts (keyed by index), so `seconds` is fixed for the hook's lifetime
   const [left, setLeft] = useState(seconds);
+  const endAt = useRef(0);
   const doneRef = useRef(onDone);
   useEffect(() => {
     doneRef.current = onDone;
   });
   useEffect(() => {
     if (!running) return;
-    const endAt = Date.now() + left * 1000;
+    endAt.current = Date.now() + left * 1000;
     const id = setInterval(() => {
-      const l = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+      const l = Math.max(0, Math.ceil((endAt.current - Date.now()) / 1000));
       setLeft((prev) => {
         if (l !== prev && l <= 3 && l > 0) Haptics.selectionAsync();
         return l;
@@ -80,7 +82,12 @@ function useCountdown(seconds: number, running: boolean, onDone: () => void) {
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running]);
-  return [left, setLeft] as const;
+  // move the end time itself: the next tick recomputes `left` from it
+  const add = (s: number) => {
+    endAt.current += s * 1000;
+    setLeft((l) => l + s);
+  };
+  return [left, add, endAt] as const;
 }
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -101,6 +108,9 @@ export default function Workout() {
   const steps = useMemo(() => buildSteps(session.blocks), [session]);
   // Fetch every clip of this session while the warm-up runs, so later exercises play at once.
   useEffect(() => prefetchSessions([session]), [session]);
+  useEffect(() => {
+    askRestNotifications();
+  }, []);
   // Pick up a workout that was interrupted (app killed, phone restarted) at the step it reached.
   const [resume] = useState(() => {
     const a = useStore.getState().active;
@@ -250,8 +260,19 @@ export default function Workout() {
 }
 
 function RestStep({ seconds, nextId, onDone }: { seconds: number; nextId?: string; onDone: () => void }) {
-  const [left, setLeft] = useCountdown(seconds, true, onDone);
+  const [left, add, endAt] = useCountdown(seconds, true, onDone);
   const nextEx = nextId ? getExercise(nextId) : undefined;
+  // phone locked or another app open: the system announces the end of the rest instead
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'background') scheduleRestEnd((endAt.current - Date.now()) / 1000, nextEx?.name.vi);
+      else if (st === 'active') cancelRestEnd();
+    });
+    return () => {
+      sub.remove();
+      cancelRestEnd();
+    };
+  }, [endAt, nextEx]);
   useEffect(() => {
     if (left === 3 && nextEx) say(`Chuẩn bị: ${nextEx.name.vi}`);
   }, [left, nextEx]);
@@ -260,7 +281,7 @@ function RestStep({ seconds, nextId, onDone }: { seconds: number; nextId?: strin
       <Label>Nghỉ</Label>
       <Text style={[T.num, { fontSize: 72, lineHeight: 88 }]}>{fmt(left)}</Text>
       <Row>
-        <Button title="+15s" kind="secondary" onPress={() => setLeft((l) => l + 15)} />
+        <Button title="+15s" kind="secondary" onPress={() => add(15)} />
         <Button title="Bỏ qua" kind="secondary" icon="next" onPress={onDone} />
       </Row>
       {nextEx && (
