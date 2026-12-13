@@ -1,0 +1,11 @@
+{
+  "name": "herofit-render3d",
+  "private": true,
+  "description": "Renders the 3D exercise clips in assets/figures3d from the 2D figure keyframes",
+  "type": "module",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.0",
+    "three": "^0.187.0"
+  }
+}

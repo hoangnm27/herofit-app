@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { EXERCISES, EXERCISE_BY_ID } from '@/domain/catalog';
@@ -11,6 +12,16 @@ describe('exercise figures', () => {
     const missing = EXERCISES.filter((e) => !e.media?.length).map((e) => e.id);
     for (const id of missing) expect(FIGURES[id], id).toBeTruthy();
     for (const id of Object.keys(FIGURES)) expect(EXERCISE_BY_ID[id], id).toBeTruthy();
+  });
+
+  it('have two bundled 3D clips for every figure', () => {
+    const list = readFileSync('src/ui/figure/videos3d.ts', 'utf8');
+    for (const id of Object.keys(FIGURES)) {
+      for (const f of [id, `${id}_side`]) {
+        expect(existsSync(`assets/figures3d/${f}.mp4`), f).toBe(true);
+        expect(list.includes(`require('../../../assets/figures3d/${f}.mp4')`), f).toBe(true);
+      }
+    }
   });
 
   it('never push a body part through the floor and keep bones their length', () => {

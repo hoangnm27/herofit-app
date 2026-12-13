@@ -7,10 +7,11 @@ import type { Exercise, Media } from '@/domain/types';
 import { localVideoUri, mediaQueue, useMediaStatus } from '@/state/offline-media';
 import { FIGURES } from './figure/animations';
 import { FigureView } from './figure/FigureView';
+import { FIGURE_VIDEO_CREDIT, FIGURE_VIDEOS, SECOND_VIEW } from './figure/videos3d';
 import { Icon, Row, Text } from './kit';
 import { C, R, S } from './theme';
 
-function LocalVideo({ uri }: { uri: string }) {
+function LocalVideo({ uri }: { uri: string | number }) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = true;
     p.muted = true;
@@ -59,17 +60,31 @@ function Video({ media }: { media: Media }) {
 export function ExerciseMedia({ exercise, height = 230 }: { exercise: Exercise; height?: number }) {
   const list = exercise.media ?? [];
   const [i, setI] = useState(0);
+  const [view, setView] = useState(0);
   const m = list[i];
 
   const figure = FIGURES[exercise.id];
-  if (!m && figure)
+  const clips = FIGURE_VIDEOS[exercise.id] ?? [];
+  if (!m && figure) {
+    // the 3D clips first, the simple drawing last
+    const views = [...clips.map((c, k) => ({ clip: c, name: k === 0 ? '3D' : `3D, ${SECOND_VIEW[exercise.id] ?? 'Nhìn ngang'}` })), { clip: undefined, name: 'Hình vẽ' }];
+    const cur = views[view % views.length];
     return (
       <View style={{ gap: S.xs }}>
         <View
-          style={{ height, borderRadius: R.lg, overflow: 'hidden', backgroundColor: C.surface2, padding: S.md }}
+          style={{ height, borderRadius: R.lg, overflow: 'hidden', backgroundColor: C.surface2, padding: cur.clip ? 0 : S.md }}
           accessible
-          accessibilityLabel={`Hình minh họa động tác: ${figure.caption ?? exercise.name.vi}`}>
-          <FigureView anim={figure} />
+          accessibilityLabel={`${cur.clip ? 'Hình 3D' : 'Hình minh họa'} động tác: ${figure.caption ?? exercise.name.vi}`}>
+          {cur.clip ? <LocalVideo key={cur.clip} uri={cur.clip} /> : <FigureView anim={figure} />}
+          {views.length > 1 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Xem động tác ở góc khác"
+              onPress={() => setView((view + 1) % views.length)}
+              style={{ position: 'absolute', right: S.sm, top: S.sm, backgroundColor: '#000a', borderRadius: R.pill, paddingHorizontal: S.md, paddingVertical: 6 }}>
+              <Text v="small">{`${cur.name} ${(view % views.length) + 1}/${views.length}`}</Text>
+            </Pressable>
+          )}
         </View>
         {figure.caption && (
           <Text v="small" color={C.muted}>
@@ -77,10 +92,11 @@ export function ExerciseMedia({ exercise, height = 230 }: { exercise: Exercise; 
           </Text>
         )}
         <Text v="small" color={C.faint}>
-          Hình minh họa do HeroFit vẽ, chưa có video miễn phí đạt chuẩn cho bài này.
+          {cur.clip ? FIGURE_VIDEO_CREDIT : 'Hình minh họa do HeroFit vẽ, chưa có video miễn phí đạt chuẩn cho bài này.'}
         </Text>
       </View>
     );
+  }
 
   if (!m)
     return (

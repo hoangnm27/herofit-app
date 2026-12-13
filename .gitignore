@@ -44,3 +44,4 @@ example
 
 # go-ios tunnel identity (contains a private key)
 selfIdentity.plist
+tools/render3d/out/
