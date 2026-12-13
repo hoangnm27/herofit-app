@@ -5,7 +5,7 @@ import { deriveConstraints, generatePlan, suggestEquipment } from '../engine';
 import { missingFields, parseIntentOffline, ProfileDraftSchema } from '../intent';
 import { loggedSets, logFromActive } from '../active';
 import { osWeekday, reminderTriggers } from '../reminders';
-import { backupFileName, makeBackup, parseBackup } from '../backup';
+import { backupDue, backupFileName, makeBackup, parseBackup } from '../backup';
 import { suggestNext } from '../progression';
 import { evaluateScreening } from '../safety';
 import type { Plan, Profile } from '../types';
@@ -281,5 +281,24 @@ describe('backup file', () => {
   it('names the file by the phone\'s own calendar day, not the UTC day', () => {
     expect(backupFileName(new Date(2026, 11, 12, 5, 30))).toBe('herofit-backup-2026-12-12.json');
     expect(backupFileName(new Date(2026, 11, 11, 23, 59))).toBe('herofit-backup-2026-12-11.json');
+  });
+});
+
+describe('backupDue', () => {
+  const now = new Date('2026-12-30T12:00:00Z');
+  const log = (d: string) => ({ date: `${d}T08:00:00Z` });
+  it('waits until unsaved workouts span two weeks', () => {
+    expect(backupDue([], undefined, undefined, now)).toBe(false);
+    expect(backupDue([log('2026-12-20')], undefined, undefined, now)).toBe(false);
+    expect(backupDue([log('2026-12-10'), log('2026-12-28')], undefined, undefined, now)).toBe(true);
+  });
+  it('counts from the last backup and only when something new was logged', () => {
+    expect(backupDue([log('2026-12-10')], '2026-12-11T00:00:00Z', undefined, now)).toBe(false);
+    expect(backupDue([log('2026-12-10'), log('2026-12-12')], '2026-12-11T00:00:00Z', undefined, now)).toBe(true);
+  });
+  it('stays quiet for a week after "Để sau"', () => {
+    const logs = [log('2026-12-01')];
+    expect(backupDue(logs, undefined, '2026-12-27T00:00:00Z', now)).toBe(false);
+    expect(backupDue(logs, undefined, '2026-12-20T00:00:00Z', now)).toBe(true);
   });
 });

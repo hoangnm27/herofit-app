@@ -1,7 +1,9 @@
 import { router } from 'expo-router';
 import { Alert, Pressable, View } from 'react-native';
 
+import { backupDue, BACKUP_EVERY_DAYS } from '@/domain/backup';
 import { isDeloadWeek } from '@/domain/progression';
+import { exportBackup } from '@/state/backup-io';
 import { effectiveSession, loggedSets, logFromActive, nextSessionIndex, planWeek, useStore } from '@/state/store';
 import { Button, Card, Icon, Label, Notice, Row, Screen, Text } from '@/ui/kit';
 import { goalLabel, SessionCard, WEEKDAYS } from '@/ui/plan-view';
@@ -22,6 +24,9 @@ function greeting() {
 export default function Today() {
   const plan = useStore((s) => s.plan)!;
   const logs = useStore((s) => s.logs);
+  const lastBackupAt = useStore((s) => s.lastBackupAt);
+  const backupSnoozedAt = useStore((s) => s.backupSnoozedAt);
+  const snoozeBackup = useStore((s) => s.snoozeBackup);
   const overrides = useStore((s) => s.overrides);
   const stored = useStore((s) => s.active);
   const finishWorkout = useStore((s) => s.finishWorkout);
@@ -61,7 +66,7 @@ export default function Today() {
           </Text>
           <Text v="h1">{goalLabel(plan)}</Text>
         </View>
-        <Pressable onPress={() => router.push('/settings')} hitSlop={12} accessibilityLabel="Cài đặt">
+        <Pressable onPress={() => router.push('/settings')} hitSlop={12} accessibilityRole="button" accessibilityLabel="Cài đặt">
           <Icon name="settings" color={C.muted} />
         </Pressable>
       </Row>
@@ -109,6 +114,24 @@ export default function Today() {
         <Notice tone="info">Tuần nhẹ: số hiệp giảm khoảng 40% để cơ thể hồi phục. Tuần sau quay lại bình thường.</Notice>
       )}
       {!plannedToday && <Notice>Hôm nay là ngày nghỉ theo lịch. Đi bộ nhẹ 20-30 phút hoặc giãn cơ là đủ. Muốn tập thì vẫn bắt đầu được.</Notice>}
+
+      {backupDue(logs, lastBackupAt, backupSnoozedAt) && (
+        <Notice tone="warn">
+          <Text v="h3">Nên sao lưu dữ liệu</Text>
+          <Text v="small">
+            {`Hơn ${BACKUP_EVERY_DAYS} ngày tập chưa được sao lưu. Dữ liệu chỉ nằm trên máy này: mất máy hoặc gỡ app là mất. Lưu file vào Drive hoặc Files.`}
+          </Text>
+          <Row gap={S.sm} style={{ marginTop: S.sm }}>
+            <Button
+              title="Sao lưu ngay"
+              kind="secondary"
+              onPress={() => exportBackup().catch((e) => Alert.alert('Không xuất được file', e instanceof Error ? e.message : ''))}
+              style={{ flex: 1 }}
+            />
+            <Button title="Để sau" kind="ghost" onPress={snoozeBackup} style={{ flex: 1 }} />
+          </Row>
+        </Notice>
+      )}
 
       {active && activeSession && (
         <Notice tone="warn">

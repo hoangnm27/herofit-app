@@ -210,13 +210,18 @@ export default function Workout() {
   return (
     <Screen scroll edges={['top', 'bottom']}>
       <Row style={{ justifyContent: 'space-between' }}>
-        <Pressable onPress={quit} hitSlop={12}>
+        <Pressable onPress={quit} hitSlop={12} accessibilityRole="button" accessibilityLabel="Dừng buổi tập">
           <Icon name="close" color={C.muted} />
         </Pressable>
         <Text v="small" color={C.muted}>
           {step.kind === 'work' ? step.block.title : 'Nghỉ'}
         </Text>
-        <Pressable onPress={() => setShowStop((v) => !v)} hitSlop={12}>
+        <Pressable
+          onPress={() => setShowStop((v) => !v)}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Dấu hiệu phải dừng tập"
+          accessibilityState={{ expanded: showStop }}>
           <Icon name="warning" color={C.warn} />
         </Pressable>
       </Row>
@@ -369,6 +374,8 @@ function WorkStep({ step, onDone }: { step: Extract<Step, { kind: 'work' }>; onD
 function Stepper({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label === '+' ? 'Thêm 1 rep' : 'Bớt 1 rep'}
       onPress={() => {
         Haptics.selectionAsync();
         onPress();

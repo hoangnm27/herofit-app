@@ -43,6 +43,9 @@ interface State {
   active?: ActiveWorkout;
   reminder: Reminder;
   planChanges: PlanChange[];
+  /** when the backup share sheet last closed; the file is the user's to keep */
+  lastBackupAt?: string;
+  backupSnoozedAt?: string;
 
   setDraft: (draft: ProfileDraft, goalText?: string) => void;
   setProfileAndPlan: (profile: Profile, plan: Plan) => void;
@@ -56,6 +59,8 @@ interface State {
   saveActive: (a: ActiveWorkout) => void;
   clearActive: () => void;
   setReminder: (r: Reminder) => void;
+  markBackedUp: () => void;
+  snoozeBackup: () => void;
   reset: () => void;
 }
 
@@ -72,6 +77,8 @@ const initial = {
   active: undefined,
   reminder: DEFAULT_REMINDER,
   planChanges: [] as PlanChange[],
+  lastBackupAt: undefined as string | undefined,
+  backupSnoozedAt: undefined as string | undefined,
 };
 
 export const useStore = create<State>()(
@@ -125,6 +132,8 @@ export const useStore = create<State>()(
       saveActive: (active) => set({ active }),
       clearActive: () => set({ active: undefined }),
       setReminder: (reminder) => set({ reminder }),
+      markBackedUp: () => set({ lastBackupAt: new Date().toISOString(), backupSnoozedAt: undefined }),
+      snoozeBackup: () => set({ backupSnoozedAt: new Date().toISOString() }),
       reset: () => set({ ...initial }),
     }),
     { name: 'herofit-v1', storage: createJSONStorage(() => Storage), version: 1 },

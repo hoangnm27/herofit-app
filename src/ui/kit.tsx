@@ -100,6 +100,7 @@ export function Card({ children, style, onPress }: { children: ReactNode; style?
   if (!onPress) return body;
   return (
     <Pressable
+      accessibilityRole="button"
       onPress={() => {
         Haptics.selectionAsync();
         onPress();
@@ -159,6 +160,8 @@ export function Button({
 export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress?: () => void }) {
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected }}
       onPress={() => {
         Haptics.selectionAsync();
         onPress?.();

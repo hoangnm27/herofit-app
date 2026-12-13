@@ -83,6 +83,9 @@ function bounds(anim: FigureAnimation) {
   return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + pad * 2, h: y1 - y0 + pad * 2 };
 }
 
+/** Height in stage units that a pose may fill at most, so compact poses keep a body's size. */
+const STANDING_HEIGHT = 80;
+
 /** Longest bone (torso, 30 units) plus its rounded ends; shorter bones scale this width down. */
 const BASE_LEN = 30 + TORSO;
 
@@ -186,7 +189,9 @@ export function FigureView({ anim }: { anim: FigureAnimation }) {
 
   const f: Frame | undefined = size
     ? (() => {
-        const scale = Math.min(size.w / box.w, size.h / box.h);
+        // a compact pose (crawling, lying) would otherwise be blown up to fill the box: never draw a body
+        // bigger than a standing one (about 80 units from foot to head) would be at full height
+        const scale = Math.min(size.w / box.w, size.h / box.h, size.h / STANDING_HEIGHT);
         return { scale, ox: (size.w - box.w * scale) / 2 - box.x * scale, oy: (size.h - box.h * scale) / 2 - box.y * scale };
       })()
     : undefined;

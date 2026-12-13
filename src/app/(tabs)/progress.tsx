@@ -174,7 +174,7 @@ export default function Progress() {
                   <Text v="small" color={C.muted} style={{ flex: 1 }}>
                     {describeMeasure(m)}
                   </Text>
-                  <Pressable onPress={() => askRemove(m)} hitSlop={10} accessibilityLabel="Xóa lần đo này">
+                  <Pressable onPress={() => askRemove(m)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Xóa lần đo này">
                     <Text v="small" color={C.bad}>
                       Xóa
                     </Text>

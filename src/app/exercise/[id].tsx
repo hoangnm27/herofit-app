@@ -28,7 +28,7 @@ export default function ExerciseDetail() {
         <Text v="small" color={C.muted}>
           {e.name.en}
         </Text>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
+        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Đóng">
           <Icon name="close" color={C.muted} />
         </Pressable>
       </Row>
@@ -66,7 +66,7 @@ export default function ExerciseDetail() {
       {link(e.harder, 'Khó hơn')}
 
       {e.media?.map((m) => (
-        <Text key={m.uri} v="small" color={C.faint} onPress={() => Linking.openURL(m.credit.source)} style={{ marginTop: S.xs }}>
+        <Text key={m.uri} v="small" color={C.faint} onPress={() => Linking.openURL(m.credit.source)} accessibilityRole="link" style={{ marginTop: S.xs }}>
           {`Media: ${m.credit.author}, ${m.credit.license}. Chạm để xem nguồn.`}
         </Text>
       ))}

@@ -131,7 +131,7 @@ export default function Settings() {
     <Screen edges={['top', 'bottom']}>
       <Row style={{ justifyContent: 'space-between' }}>
         <Text v="h1">Cài đặt</Text>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
+        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Đóng">
           <Icon name="close" color={C.muted} />
         </Pressable>
       </Row>
@@ -153,7 +153,7 @@ export default function Settings() {
               // iOS offers "Save Password?" for any secure field; oneTimeCode stops it saving the key to Keychain
               textContentType="oneTimeCode" autoComplete="off" style={inputStyle} />
             {current.keyUrl && (
-              <Text v="small" color={C.accent} onPress={() => Linking.openURL(current.keyUrl!)}>
+              <Text v="small" color={C.accent} onPress={() => Linking.openURL(current.keyUrl!)} accessibilityRole="link">
                 Lấy key miễn phí tại đây
               </Text>
             )}
@@ -252,7 +252,7 @@ export default function Settings() {
           Video và ảnh động dùng theo giấy phép mở, giữ nguyên ghi công tác giả:
         </Text>
         {credits.map((c) => (
-          <Text key={`${c.author}${c.license}`} v="small" color={C.faint} onPress={() => Linking.openURL(c.source)}>
+          <Text key={`${c.author}${c.license}`} v="small" color={C.faint} onPress={() => Linking.openURL(c.source)} accessibilityRole="link">
             {`- ${c.author} (${c.license})`}
           </Text>
         ))}

@@ -25,6 +25,7 @@ export async function exportBackup(): Promise<void> {
   file.write(JSON.stringify(backup));
   if (!(await Sharing.isAvailableAsync())) throw new Error('Máy không hỗ trợ chia sẻ file.');
   await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Lưu file sao lưu HeroFit', UTI: 'public.json' });
+  s.markBackedUp();
 }
 
 /** Let the user pick a backup file. Returns undefined when they cancel; throws with a readable reason when the file is bad. */
@@ -53,6 +54,9 @@ export function applyBackup(b: BackupFile): void {
     planChanges: d.planChanges ?? [],
     active: undefined,
     draft: undefined,
+    // the user has just picked this file, so it is a backup they hold
+    lastBackupAt: new Date().toISOString(),
+    backupSnoozedAt: undefined,
   });
 }
 

@@ -37,7 +37,7 @@ function Video({ media }: { media: Media }) {
           <Text v="small" color={C.muted} style={{ textAlign: 'center' }}>
             Không tải được video. Kiểm tra mạng rồi thử lại.
           </Text>
-          <Pressable onPress={() => mediaQueue.request([media.uri], { front: true })} hitSlop={8}>
+          <Pressable onPress={() => mediaQueue.request([media.uri], { front: true })} hitSlop={8} accessibilityRole="button">
             <Text v="small" color={C.accent}>
               Thử lại
             </Text>
@@ -102,6 +102,8 @@ export function ExerciseMedia({ exercise, height = 230 }: { exercise: Exercise; 
         )}
         {list.length > 1 && (
           <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Xem ảnh hoặc video ở góc khác"
             onPress={() => setI((i + 1) % list.length)}
             style={{ position: 'absolute', right: S.sm, top: S.sm, backgroundColor: '#000a', borderRadius: R.pill, paddingHorizontal: S.md, paddingVertical: 6 }}>
             <Text v="small">{`Góc khác ${i + 1}/${list.length}`}</Text>

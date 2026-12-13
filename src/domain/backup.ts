@@ -34,6 +34,23 @@ export function localDay(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+const DAY = 86_400_000;
+export const BACKUP_EVERY_DAYS = 14;
+const SNOOZE_DAYS = 7;
+
+/**
+ * Data lives only on the phone, so nudge for a backup once workouts logged since the last one (or
+ * since the first workout, if there was none) span two weeks. "Để sau" quiets it for a week.
+ */
+export function backupDue(logs: { date: string }[], lastBackupAt: string | undefined, snoozedAt: string | undefined, now = new Date()): boolean {
+  const t = now.getTime();
+  if (snoozedAt && t - Date.parse(snoozedAt) < SNOOZE_DAYS * DAY) return false;
+  const since = lastBackupAt ? Date.parse(lastBackupAt) : undefined;
+  const fresh = logs.map((l) => Date.parse(l.date)).filter((d) => since === undefined || d > since);
+  if (!fresh.length) return false;
+  return t - (since ?? Math.min(...fresh)) >= BACKUP_EVERY_DAYS * DAY;
+}
+
 export const backupFileName = (now = new Date()) => `herofit-backup-${localDay(now)}.json`;
 
 // Shape checks only on what the app relies on; nested plan and profile objects come from this app's own export.

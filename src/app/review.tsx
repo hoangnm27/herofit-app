@@ -65,7 +65,7 @@ export default function ReviewScreen() {
     <Screen edges={['top', 'bottom']}>
       <Row style={{ justifyContent: 'space-between' }}>
         <Text v="h1">Xem lại kế hoạch</Text>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityLabel="Đóng">
+        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Đóng">
           <Icon name="close" color={C.muted} />
         </Pressable>
       </Row>
