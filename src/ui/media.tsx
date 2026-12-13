@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 
 import type { Exercise, Media } from '@/domain/types';
 import { localVideoUri, mediaQueue, useMediaStatus } from '@/state/offline-media';
@@ -61,6 +61,7 @@ export function ExerciseMedia({ exercise, height = 230 }: { exercise: Exercise; 
   const list = exercise.media ?? [];
   const [i, setI] = useState(0);
   const [view, setView] = useState(0);
+  const [boxW, setBoxW] = useState(0);
   const m = list[i];
 
   const figure = FIGURES[exercise.id];
@@ -69,10 +70,20 @@ export function ExerciseMedia({ exercise, height = 230 }: { exercise: Exercise; 
     // the 3D clips first, the simple drawing last
     const views = [...clips.map((c, k) => ({ clip: c, name: k === 0 ? '3D' : `3D, ${SECOND_VIEW[exercise.id] ?? 'Nhìn ngang'}` })), { clip: undefined, name: 'Hình vẽ' }];
     const cur = views[view % views.length];
+    // the clips are 4:3: size the card to them so no bars show; same height as other media on a phone,
+    // a little bigger on a tablet where the card is wide
+    const clipH = Math.min((boxW * 3) / 4, Platform.isPad ? height * 1.6 : height);
     return (
-      <View style={{ gap: S.xs }}>
+      <View style={{ gap: S.xs }} onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
         <View
-          style={{ height, borderRadius: R.lg, overflow: 'hidden', backgroundColor: C.surface2, padding: cur.clip ? 0 : S.md }}
+          style={{
+            height: cur.clip && boxW ? clipH : height,
+            ...(cur.clip && boxW ? { width: (clipH * 4) / 3, alignSelf: 'center' } : null),
+            borderRadius: R.lg,
+            overflow: 'hidden',
+            backgroundColor: C.surface2,
+            padding: cur.clip ? 0 : S.md,
+          }}
           accessible
           accessibilityLabel={`${cur.clip ? 'Hình 3D' : 'Hình minh họa'} động tác: ${figure.caption ?? exercise.name.vi}`}>
           {cur.clip ? <LocalVideo key={cur.clip} uri={cur.clip} /> : <FigureView anim={figure} />}
