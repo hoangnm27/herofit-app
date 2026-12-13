@@ -5,7 +5,7 @@ import { Switch, TextInput, View } from 'react-native';
 import { BODY_AREAS, DISCIPLINES, EQUIPMENT, GOALS, LABELS, missingFields, type ProfileDraft } from '@/domain/intent';
 import type { BodyArea, Discipline, Equipment } from '@/domain/types';
 import { useStore } from '@/state/store';
-import { Button, Card, Chip, Label, Notice, Row, Screen, Text, Wrap } from '@/ui/kit';
+import { Button, Card, Chip, DONE_BAR, DoneBar, Label, Notice, Row, Screen, Text, Wrap } from '@/ui/kit';
 import { C, R, S } from '@/ui/theme';
 
 const DAYS = [1, 2, 3, 4, 5, 6];
@@ -44,12 +44,14 @@ export default function ProfileForm() {
         </Wrap>
       </Section>
 
+      <DoneBar />
       <Card>
         <Row gap={S.lg}>
           <View style={{ flex: 1, gap: S.sm }}>
             <Label>Tuổi</Label>
             <TextInput
               keyboardType="number-pad"
+              inputAccessoryViewID={DONE_BAR}
               value={d.age ? String(d.age) : ''}
               onChangeText={(t) => up({ age: t ? Math.min(100, Number(t.replace(/\D/g, '')) || 0) : null })}
               placeholder="30"

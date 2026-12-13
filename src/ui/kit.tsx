@@ -3,6 +3,9 @@ import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
+  InputAccessoryView,
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -42,13 +45,35 @@ export function Screen({
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={edges}>
       {scroll ? (
-        <ScrollView contentContainerStyle={[pad, width, { paddingBottom: 120 }]} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          contentContainerStyle={[pad, width, { paddingBottom: 120 }]}
+          keyboardShouldPersistTaps="handled"
+          // iOS keeps the focused field above the keyboard; dragging the page closes the keyboard
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
           {children}
         </ScrollView>
       ) : (
         <View style={[{ flex: 1 }, pad, width]}>{children}</View>
       )}
     </SafeAreaView>
+  );
+}
+
+/** Give number fields `inputAccessoryViewID={DONE_BAR}`: the iOS number pad has no key that closes it. */
+export const DONE_BAR = 'herofit-done-bar';
+
+/** A "Xong" bar above the iOS number pad. Render once in a screen whose fields use DONE_BAR. */
+export function DoneBar() {
+  if (Platform.OS !== 'ios') return null;
+  return (
+    <InputAccessoryView nativeID={DONE_BAR}>
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', backgroundColor: C.surface2, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.border }}>
+        <Pressable onPress={() => Keyboard.dismiss()} accessibilityRole="button" hitSlop={8} style={{ paddingHorizontal: S.lg, paddingVertical: S.md }}>
+          <RNText style={{ color: C.accent, fontSize: 17, fontWeight: '600' }}>Xong</RNText>
+        </Pressable>
+      </View>
+    </InputAccessoryView>
   );
 }
 

@@ -7,7 +7,7 @@ import { exerciseTrends, measureSeries, muscleSetsThisWeek, parseMeasureForm, we
 import type { BodyMeasure, Muscle } from '@/domain/types';
 import { useStore } from '@/state/store';
 import { Columns, TargetRow, Trend } from '@/ui/charts';
-import { Bar, Button, Card, Label, Notice, Row, Screen, Text } from '@/ui/kit';
+import { Bar, Button, Card, DONE_BAR, DoneBar, Label, Notice, Row, Screen, Text } from '@/ui/kit';
 import { MUSCLE_VI } from '@/ui/plan-view';
 import { C, R, S } from '@/ui/theme';
 
@@ -147,6 +147,7 @@ export default function Progress() {
               <Text v="small" color={C.muted}>{`${f.label} (${f.unit})`}</Text>
               <TextInput
                 keyboardType="decimal-pad"
+                inputAccessoryViewID={DONE_BAR}
                 value={form[f.key] ?? ''}
                 onChangeText={(t) => setForm((x) => ({ ...x, [f.key]: t }))}
                 placeholder={last?.[f.key] ? String(last[f.key]) : '-'}
@@ -157,6 +158,7 @@ export default function Progress() {
           ))}
         </Row>
         {formErrors.length > 0 && <Notice tone="bad">{formErrors.join('\n')}</Notice>}
+        <DoneBar />
         <Button title="Lưu số đo" onPress={save} />
         <Text v="small" color={C.faint}>
           Đo mỗi 1-2 tuần là đủ. Cân nặng dao động 1-2 kg mỗi ngày do nước, nhìn xu hướng thay vì từng con số.

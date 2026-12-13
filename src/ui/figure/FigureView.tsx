@@ -199,7 +199,8 @@ export function FigureView({ anim }: { anim: FigureAnimation }) {
             <PropView key={i} prop={p} f={f} width={size.w} />
           ))}
           {FAR.map(([a, b]) => (
-            <Bone key={a + b} pts={pts} a={a} b={b} width={LIMB} color={FAR_COLOR} f={f} />
+            // seen from the front, both sides are equally close, so both get the main colour
+            <Bone key={a + b} pts={pts} a={a} b={b} width={LIMB} color={view === 'front' ? C.accent : FAR_COLOR} f={f} />
           ))}
           <Band pts={pts} f={f} />
           {BODY.map(([a, b]) => (
