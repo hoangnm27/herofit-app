@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { EXERCISE_BY_ID } from '../catalog';
 import { deriveConstraints, generatePlan } from '../engine';
-import { acceptEdits, historyDigest, planSlots, rulesReview, validateEdit, type Slot } from '../review';
+import { acceptEdits, historyDigest, planSlots, planWeeksSoFar, rulesReview, validateEdit, type Slot } from '../review';
 import { evaluateScreening } from '../safety';
 import type { Plan, Profile, WorkoutLog } from '../types';
 
@@ -149,5 +149,23 @@ describe('history digest for the AI', () => {
     expect(d).toContain('pain in 1 of 2 workouts');
     expect(d).toContain('waist cm 84 -> 82');
     expect(d.split('\n').length).toBeLessThan(slots.length + 8);
+  });
+});
+
+describe('planWeeksSoFar', () => {
+  it('counts calendar weeks since the plan started, this week included', () => {
+    const { plan } = setup();
+    const at = (d: string) => ({ ...plan, createdAt: new Date(d).toISOString() });
+    // 2026-12-11 is a Friday
+    expect(planWeeksSoFar(at('2026-12-09T08:00:00'), new Date('2026-12-11T20:00:00'), 8)).toBe(1);
+    expect(planWeeksSoFar(at('2026-12-06T08:00:00'), new Date('2026-12-11T20:00:00'), 8)).toBe(2);
+    expect(planWeeksSoFar(at('2026-06-01T08:00:00'), new Date('2026-12-11T20:00:00'), 8)).toBe(8);
+  });
+
+  it('judges a new plan on its own weeks only', () => {
+    const { plan, slots } = setup();
+    const fresh = { ...plan, createdAt: new Date('2026-12-09T08:00:00').toISOString() };
+    const r = rulesReview([], fresh, slots, new Date('2026-12-11T20:00:00'));
+    expect(r.summary.startsWith(`Tuần này bạn tập 0/${plan.schedule.length} buổi`)).toBe(true);
   });
 });

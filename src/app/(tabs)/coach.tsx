@@ -57,9 +57,17 @@ export default function Coach() {
           <Row style={{ justifyContent: 'space-between' }}>
             <Text v="h1">Coach AI</Text>
             {chat.length > 0 && (
-              <Text v="small" color={C.accent} onPress={() => setChat([])}>
-                Cuộc trò chuyện mới
-              </Text>
+              // the review card hides once a chat starts, so keep a way to it here
+              <Row gap={S.lg}>
+                {hasPlan && (
+                  <Text v="small" color={C.accent} onPress={() => router.push('/review')} accessibilityRole="button">
+                    Xem lại kế hoạch
+                  </Text>
+                )}
+                <Text v="small" color={C.accent} onPress={() => setChat([])} accessibilityRole="button">
+                  Trò chuyện mới
+                </Text>
+              </Row>
             )}
           </Row>
           {provider === 'none' && (

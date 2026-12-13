@@ -207,6 +207,7 @@ const REVIEW_TASK = `Task: review the user's recent training and propose at most
 - "slot" must be a code from the list (e.g. "2.3"). For kind "swap", exerciseId must be one of that slot's allowed options; never invent an exercise.
 - kind "sets": change by 1 (1-5). kind "reps": new repsLow/repsHigh within 4 of the current range. kind "seconds": change by at most 15 s.
 - Pain in 2 or more recent workouts of an exercise: prefer a swap to an easier option and tell the user to see a doctor if pain continues.
+- Count only the weeks since the plan started. If it started 1-2 weeks ago, say it is early and judge gently.
 - summary: 2-4 plain sentences in Vietnamese about how training is going, citing numbers. reason: one sentence in Vietnamese citing the data.
 - In summary and reason, name exercises by their Vietnamese name. Never write slot codes, exercise ids or the word "slot".
 Reply with JSON only.`;

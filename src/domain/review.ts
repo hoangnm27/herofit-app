@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { EXERCISE_BY_ID, EXERCISES } from './catalog';
 import { isEligible, type Constraints } from './engine';
-import { exerciseTrends, measureSeries, weeklyTotals, type MeasureKey } from './stats';
+import { exerciseTrends, measureSeries, mondayOf, weeklyTotals, type MeasureKey } from './stats';
 import type { BodyMeasure, Exercise, Plan, Prescription, WorkoutLog } from './types';
 
 /**
@@ -102,6 +102,12 @@ function painCount(logs: WorkoutLog[], exerciseId: string): { done: number; pain
 }
 
 /** Compact English summary of the last weeks, for the AI. Numbers only, no personal data. */
+/** Calendar weeks (Monday to Sunday) the plan has run, this week included, at most `max`. */
+export function planWeeksSoFar(plan: Plan, now: Date, max: number): number {
+  const weeks = Math.round((mondayOf(now).getTime() - mondayOf(new Date(plan.createdAt)).getTime()) / (7 * 86_400_000)) + 1;
+  return Math.min(max, Math.max(1, weeks));
+}
+
 export function historyDigest(
   logs: WorkoutLog[],
   plan: Plan,
@@ -110,10 +116,12 @@ export function historyDigest(
   now = new Date(),
 ): string {
   const window = recentLogs(logs, now, REVIEW_WEEKS * 7);
-  const weeks = weeklyTotals(logs, REVIEW_WEEKS, now);
+  // weeks before the plan existed are not missed sessions
+  const weeks = weeklyTotals(logs, planWeeksSoFar(plan, now, REVIEW_WEEKS), now);
   const trends = new Map(exerciseTrends(window, plan, 1).map((t) => [t.exerciseId, t]));
   const lines = [
-    `Sessions per week (target ${plan.schedule.length}), oldest first: ${weeks.map((w) => `${w.label} ${w.sessions}`).join(', ')}.`,
+    `Plan started ${fmtDate(plan.createdAt)}, ${weeks.length} week(s) ago counting this week; the current week may not be over.`,
+    `Sessions per week since then (target ${plan.schedule.length}), oldest first: ${weeks.map((w) => `${w.label} ${w.sessions}`).join(', ')}.`,
   ];
   const feelings = window.map((l) => l.feeling).filter((f): f is NonNullable<typeof f> => !!f);
   if (feelings.length) lines.push(`Average session feeling (1 hard - 5 great): ${(feelings.reduce((a, b) => a + b, 0) / feelings.length).toFixed(1)}.`);
@@ -269,13 +277,14 @@ export function rulesReview(logs: WorkoutLog[], plan: Plan, slots: Slot[], now =
     if (edits.length >= MAX_EDITS) break;
   }
 
-  const weeks = weeklyTotals(logs, 4, now);
+  const weeks = weeklyTotals(logs, planWeeksSoFar(plan, now, 4), now);
   const done = weeks.reduce((n, w) => n + w.sessions, 0);
   const target = plan.schedule.length * weeks.length;
+  const span = weeks.length === 1 ? 'Tuần này' : `${weeks.length} tuần gần đây`;
   const improving = exerciseTrends(recentLogs(logs, now, REVIEW_WEEKS * 7), plan).filter(
     (t) => t.points[t.points.length - 1].value > t.points[0].value,
   ).length;
-  const parts = [`4 tuần gần đây bạn tập ${done}/${target} buổi theo lịch.`];
+  const parts = [`${span} bạn tập ${done}/${target} buổi theo lịch.`];
   if (improving) parts.push(`${improving} bài chính đang tiến bộ so với đầu giai đoạn.`);
   parts.push(edits.length ? 'Có vài bài nên chỉnh vì bạn báo đau nhiều lần.' : 'Chưa có bài nào cần đổi, cứ tiếp tục kế hoạch hiện tại.');
   return { summary: parts.join(' '), edits, source: 'rules' };
