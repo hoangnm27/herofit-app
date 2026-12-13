@@ -5,7 +5,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { ChatMessage, ProviderId } from '@/ai/providers';
 import { deriveConstraints } from '@/domain/engine';
 import type { ProfileDraft } from '@/domain/intent';
-import { deloadSets, isDeloadWeek, suggestNext, type ProgressSuggestion } from '@/domain/progression';
+import { deloadSafe, deloadSets, isDeloadWeek, suggestNext, type ProgressSuggestion } from '@/domain/progression';
 import type { ActiveWorkout } from '@/domain/active';
 import { DEFAULT_REMINDER, type Reminder } from '@/domain/reminders';
 import type { BodyMeasure, Plan, Prescription, Profile, Session, WorkoutLog } from '@/domain/types';
@@ -81,9 +81,12 @@ export const useStore = create<State>()(
       setDraft: (draft, goalText) => set({ draft, goalText: goalText ?? get().goalText }),
       setProfileAndPlan: (profile, plan) => set({ profile, plan, overrides: {}, active: undefined, planChanges: [] }),
       finishWorkout: (log, session) => {
-        const { profile, overrides } = get();
+        const { profile, overrides, plan } = get();
         const suggestions: ProgressSuggestion[] = [];
         const next = { ...overrides };
+        // the session passed in is the effective one; in a deload week its sets are reduced
+        const deload = plan ? isDeloadWeek(planWeek(plan)) : false;
+        const planned = plan?.sessions.find((x) => x.id === session.id)?.blocks.find((b) => b.kind === 'main' && !b.circuit);
         if (profile) {
           const c = deriveConstraints(profile);
           const canAddLoad = profile.equipment.includes('dumbbell_pair') || profile.equipment.includes('kettlebell');
@@ -91,9 +94,11 @@ export const useStore = create<State>()(
           main?.items.forEach((rx, i) => {
             const exLog = log.exercises.find((e) => e.exerciseId === rx.exerciseId);
             if (!exLog?.sets.length) return;
-            const s = suggestNext(rx, exLog, c, { canAddLoad: canAddLoad && !!rx.reps });
+            const key = `${session.id}#${i}`;
+            const stored = overrides[key] ?? planned?.items[i] ?? rx;
+            const s = deloadSafe(stored, suggestNext(rx, exLog, c, { canAddLoad: canAddLoad && !!rx.reps }), deload);
             suggestions.push(s);
-            next[`${session.id}#${i}`] = s.next;
+            next[key] = s.next;
           });
         }
         set({ logs: [...get().logs, log], overrides: next, active: undefined });

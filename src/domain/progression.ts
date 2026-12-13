@@ -122,3 +122,14 @@ export function isDeloadWeek(weekIndex: number): boolean {
 export function deloadSets(sets: number): number {
   return Math.max(1, Math.round(sets * 0.6));
 }
+
+/**
+ * In a deload week the workout runs with fewer sets, so a suggestion built on it must not become the
+ * plan: only a pain response carries over, applied to the stored prescription. Anything else keeps it.
+ */
+export function deloadSafe(stored: Prescription, s: ProgressSuggestion, deload: boolean): ProgressSuggestion {
+  if (!deload) return s;
+  if (s.action === 'easier_variant') return { ...s, next: { ...stored, exerciseId: s.next.exerciseId, tempo: undefined } };
+  if (s.action === 'reduce') return { ...s, next: { ...stored, sets: Math.max(1, stored.sets - 1) } };
+  return { action: 'hold', next: stored, message: 'Tuần giảm tải: giữ nguyên, tuần sau tập lại đủ hiệp như kế hoạch.' };
+}
