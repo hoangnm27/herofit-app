@@ -52,7 +52,7 @@ export default function Coach() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top']}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <ScrollView ref={scroll} contentContainerStyle={[{ padding: wide ? S.xl : S.lg, gap: S.md, paddingBottom: S.xl }, column]}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Text v="h1">Coach AI</Text>

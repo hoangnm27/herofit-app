@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   InputAccessoryView,
   Keyboard,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -45,18 +46,34 @@ export function Screen({
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={edges}>
       {scroll ? (
-        <ScrollView
-          contentContainerStyle={[pad, width, { paddingBottom: 120 }]}
-          keyboardShouldPersistTaps="handled"
-          // iOS keeps the focused field above the keyboard; dragging the page closes the keyboard
-          automaticallyAdjustKeyboardInsets
-          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
-          {children}
-        </ScrollView>
+        <KeyboardLift>
+          <ScrollView
+            contentContainerStyle={[pad, width, { paddingBottom: 120 }]}
+            keyboardShouldPersistTaps="handled"
+            // iOS keeps the focused field above the keyboard; dragging the page closes the keyboard
+            automaticallyAdjustKeyboardInsets
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
+            {children}
+          </ScrollView>
+        </KeyboardLift>
       ) : (
         <View style={[{ flex: 1 }, pad, width]}>{children}</View>
       )}
     </SafeAreaView>
+  );
+}
+
+/**
+ * Android draws edge to edge, so the window no longer shrinks for the keyboard: shrink the page
+ * ourselves and the scroll view brings the focused field back on screen. iOS uses the scroll view's
+ * keyboard insets instead.
+ */
+function KeyboardLift({ children }: { children: ReactNode }) {
+  if (Platform.OS !== 'android') return children;
+  return (
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      {children}
+    </KeyboardAvoidingView>
   );
 }
 
