@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { FIGURES } from '../../src/ui/figure/animations';
-import { loopSeconds, poseAt, solve, STAGE, type Pose, type Points, type Prop } from '../../src/ui/figure/skeleton';
+import { loopSeconds, poseAt, solve, STAGE, type Keyframe, type Pose, type Points, type Prop } from '../../src/ui/figure/skeleton';
 
 const BG = 0x1e2330; // the app's media card colour, so the clip blends into the card
 const F = STAGE.floor;
@@ -28,6 +28,7 @@ interface Rest {
 const rest: Record<string, Rest> = {};
 let S = 0.022; // metres per figure unit, set from the leg length
 let ANKLE_H = 0.086;
+const WRIST_H = 0.055; // wrist above the floor with the palm flat
 
 function wpos(b: THREE.Object3D) {
   return b.getWorldPosition(v());
@@ -167,13 +168,10 @@ function limb(
   l1: number,
   l2: number,
   angles: [number, number],
-  planted: { y: number; e: number; forward: number; bend: number } | null,
+  planted: { at: V3; bend: number } | null,
 ): [V3, V3] {
   if (!planted) return [dirOf(angles[0]), dirOf(angles[1])];
-  const reach = Math.min(planted.e, 0.999) * (l1 + l2);
-  const dy = planted.y - root.y;
-  const dz = Math.sqrt(Math.max(reach * reach - dy * dy, 0)) * Math.sign(planted.forward || 1);
-  const t = v(root.x, planted.y, root.z + dz);
+  const t = v(root.x, planted.at.y, planted.at.z);
   const d = t.clone().sub(root);
   const dist = Math.min(d.length(), l1 + l2 - 1e-4);
   const a = Math.acos(THREE.MathUtils.clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1));
@@ -181,7 +179,7 @@ function limb(
   const base = d.clone().normalize();
   const upper = base.clone().applyAxisAngle(X, a * planted.bend);
   const mid = root.clone().addScaledVector(upper, l1);
-  const lower = t.clone().sub(mid).normalize();
+  const lower = root.clone().addScaledVector(base, dist).sub(mid).normalize();
   return [upper, lower];
 }
 
@@ -195,11 +193,38 @@ function bendSign(a: [number, number], b: [number, number], c: [number, number])
   return cr.x >= 0 ? 1 : -1;
 }
 
+
+/** the two keyframes around time s and the eased progress between them (same timing as poseAt) */
+function keysAt(frames: Keyframe[], s: number): { a: Pose; b: Pose; t: number } {
+  const total = loopSeconds(frames);
+  let t = total > 0 ? s % total : 0;
+  for (let i = 0; i < frames.length; i++) {
+    const f = frames[i];
+    const prev = frames[(i - 1 + frames.length) % frames.length].pose;
+    if (t < f.move) return { a: prev, b: f.pose, t: (1 - Math.cos((Math.PI * t) / f.move)) / 2 };
+    t -= f.move;
+    if (t < (f.hold ?? 0)) return { a: f.pose, b: f.pose, t: 0 };
+    t -= f.hold ?? 0;
+  }
+  const last = frames[frames.length - 1].pose;
+  return { a: last, b: last, t: 0 };
+}
+
+/** hand and foot points that move in straight lines between keyframes, so planted ones stay put */
+function endsAt(frames: Keyframe[], s: number) {
+  const { a, b, t } = keysAt(frames, s);
+  const pa = solve(a, 'side');
+  const pb = solve(b, 'side');
+  const m = (x: [number, number], y: [number, number]): [number, number] => [x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t];
+  return { handN: m(pa.handN, pb.handN), handF: m(pa.handF, pb.handF), ankleN: m(pa.ankleN, pb.ankleN), ankleF: m(pa.ankleF, pb.ankleF) };
+}
+
 interface Plan {
   id: string;
   surf: Surface[];
   handMode: { N: 'medial' | 'down' | 'grip'; F: 'medial' | 'down' | 'grip' };
   lift: number; // whole-body vertical correction for this loop (bar hangs)
+  armShift: number; // forward offset of the 3D shoulders from the 2D ones (the trunks differ in length)
 }
 
 function planFor(id: string): Plan {
@@ -215,7 +240,7 @@ function planFor(id: string): Plan {
     }
     return m;
   };
-  return { id, surf, handMode: { N: mode('N'), F: mode('F') }, lift: 0 };
+  return { id, surf, handMode: { N: mode('N'), F: mode('F') }, lift: 0, armShift: 0 };
 }
 
 /** ankle height above the floor for a planted foot at 2D foot angle a (90 = flat, smaller = on the toes) */
@@ -227,8 +252,9 @@ function ankleHeight(a: number) {
 /** extra forward head tilt in 3D, degrees (negative tucks the chin when lying face up) */
 const NECK_3D: Record<string, number> = { crab_walk: -40 };
 
-function applyPose(plan: Plan, pose: Pose) {
+function applyPose(plan: Plan, pose: Pose, ends?: ReturnType<typeof endsAt>) {
   const p: Points = solve(pose, 'side');
+  const E = ends ?? { handN: p.handN, handF: p.handF, ankleN: p.ankleN, ankleF: p.ankleF };
   // reset to rest
   body.traverse((o) => {
     if ((o as THREE.Bone).isBone) (o as THREE.Bone).quaternion.copy((o as THREE.Bone).userData.restQ);
@@ -248,6 +274,31 @@ function applyPose(plan: Plan, pose: Pose) {
   armature.position.y += plan.lift;
   body.updateMatrixWorld(true);
 
+  // planted hands and feet stay where the 2D figure puts them; the model's proportions differ, so when
+  // one cannot reach its spot, lower the whole body until it can (the other limbs bend to fit)
+  const spots: { s: string; arm: boolean; at: V3 }[] = [];
+  for (const [s, N] of [['r', true], ['l', false]] as const) {
+    const h2 = N ? E.handN : E.handF;
+    const ch = contactOf(h2, plan.surf);
+    if (ch && ch.kind !== 'bar') spots.push({ s, arm: true, at: v(0, (F - ch.y) * S + WRIST_H, W(h2).z + plan.armShift) });
+    const a2 = N ? E.ankleN : E.ankleF;
+    const ca = contactOf(a2, plan.surf, 3);
+    if (ca) spots.push({ s, arm: false, at: v(0, (F - ca.y) * S + ankleHeight((N ? pose.footN : pose.footF) ?? (N ? pose.legN : pose.legF)[1] + 90), W(a2).z) });
+  }
+  let drop = 0;
+  for (const sp of spots) {
+    const root = wpos(B[sp.arm ? `upperarm_${sp.s}` : `thigh_${sp.s}`]);
+    const reach = (sp.arm ? rest[`upperarm_${sp.s}`].len + rest[`lowerarm_${sp.s}`].len : rest[`thigh_${sp.s}`].len + rest[`calf_${sp.s}`].len) * 0.985;
+    const dz = sp.at.z - root.z;
+    if (Math.abs(dz) >= reach) continue;
+    drop = Math.max(drop, root.y - sp.at.y - Math.sqrt(reach * reach - dz * dz));
+  }
+  if (drop > 0) {
+    armature.position.y -= drop;
+    body.updateMatrixWorld(true);
+  }
+  const spot = (s: string, arm: boolean) => spots.find((x) => x.s === s && x.arm === arm)?.at;
+
   const sides = [
     { s: 'r', N: true },
     { s: 'l', N: false },
@@ -259,24 +310,11 @@ function applyPose(plan: Plan, pose: Pose) {
     const ankle2 = N ? p.ankleN : p.ankleF;
     const hip2 = N ? p.hipN : p.hipF;
     const legA = N ? pose.legN : pose.legF;
-    const cl = contactOf(ankle2, plan.surf, 3);
-    const e = Math.hypot(ankle2[0] - hip2[0], ankle2[1] - hip2[1]) / 40;
-    const [th, sh] = limb(hipJ, rest[`thigh_${s}`].len, rest[`calf_${s}`].len, legA,
-      cl ? { y: (F - cl.y) * S + ankleHeight((N ? pose.footN : pose.footF) ?? legA[1] + 90), e, forward: ankle2[0] - hip2[0], bend: bendSign(hip2, knee2, ankle2) } : null);
+    const footAt = spot(s, false);
+    const [th, sh] = limb(hipJ, rest[`thigh_${s}`].len, rest[`calf_${s}`].len, legA, footAt ? { at: footAt, bend: bendSign(hip2, knee2, ankle2) } : null);
     aim(`thigh_${s}`, th, X);
     aim(`calf_${s}`, sh, X);
-    // 2D foot angle 90 = flat; the model's flat foot points 27 degrees below its ankle line
-    const footA = ((N ? pose.footN : pose.footF) ?? legA[1] + 90) - 27;
-    aim(`foot_${s}`, dirOf(footA), X);
-    if (wpos(B[`ball_leaf_${s}`]).y < 0.012) {
-      // keep the toes on top of the floor: turn the foot the least that does it
-      for (let k = 3; k <= 90; k += 3) {
-        aim(`foot_${s}`, dirOf(footA + k), X);
-        if (wpos(B[`ball_leaf_${s}`]).y >= 0.012) break;
-        aim(`foot_${s}`, dirOf(footA - k), X);
-        if (wpos(B[`ball_leaf_${s}`]).y >= 0.012) break;
-      }
-    }
+    footOnFloor(s, ((N ? pose.footN : pose.footF) ?? legA[1] + 90) - 27);
 
     // arms
     const shJ = wpos(B[`upperarm_${s}`]);
@@ -284,19 +322,16 @@ function applyPose(plan: Plan, pose: Pose) {
     const el2 = N ? p.elbowN : p.elbowF;
     const ha2 = N ? p.handN : p.handF;
     const armA = N ? pose.armN : pose.armF;
-    const ca = contactOf(ha2, plan.surf);
-    const ea = Math.hypot(ha2[0] - sh2[0], ha2[1] - sh2[1]) / 27;
     const mode = plan.handMode[N ? 'N' : 'F'];
-    const handH = ca?.kind === 'bar' ? -0.03 : 0.035;
-    const [ua, fa] = limb(shJ, rest[`upperarm_${s}`].len, rest[`lowerarm_${s}`].len + 0.04, armA,
-      ca ? { y: (F - ca.y) * S + handH, e: ea, forward: ha2[0] - sh2[0], bend: bendSign(sh2, el2, ha2) } : null);
+    const handAt = spot(s, true);
+    const [ua, fa] = limb(shJ, rest[`upperarm_${s}`].len, rest[`lowerarm_${s}`].len, armA, handAt ? { at: handAt, bend: bendSign(sh2, el2, ha2) } : null);
     const medial = v(s === 'r' ? 1 : -1, 0, 0);
     // planted hands: the palm side of the forearm faces the feet (push-up and crab alike)
     const toFeet = Math.sign(p.ankleN[0] - p.shoulderN[0]) || -1;
     const armRef = mode === 'down' ? v(0, 0, toFeet) : mode === 'grip' ? v(0, 0, 1) : medial;
     aim(`upperarm_${s}`, ua, armRef);
     aim(`lowerarm_${s}`, fa, armRef);
-    if (mode === 'down' && ca) aim(`hand_${s}`, v(0, -0.15, 1), v(0, 0, 0).add(v(0, 1, 0)).multiplyScalar(-1));
+    if (mode === 'down' && handAt) aim(`hand_${s}`, v(0, -0.15, 1), v(0, 0, 0).add(v(0, 1, 0)).multiplyScalar(-1));
     if (mode === 'grip') curl(s, 1.2);
   }
   body.updateMatrixWorld(true);
@@ -340,8 +375,79 @@ function ik3(root: V3, target: V3, l1: number, l2: number, pole: V3): [V3, V3] {
 
 const ease = (x: number) => (1 - Math.cos(Math.PI * THREE.MathUtils.clamp(x, 0, 1))) / 2;
 
+/** aim a foot at 3D angle a (2D convention) and turn it the least that keeps the toes above the floor */
+function footOnFloor(s: string, a: number, floorY = 0.012) {
+  aim(`foot_${s}`, dirOf(a), X);
+  if (wpos(B[`ball_leaf_${s}`]).y >= floorY) return;
+  for (let k = 3; k <= 90; k += 3) {
+    aim(`foot_${s}`, dirOf(a + k), X);
+    if (wpos(B[`ball_leaf_${s}`]).y >= floorY) return;
+    aim(`foot_${s}`, dirOf(a - k), X);
+    if (wpos(B[`ball_leaf_${s}`]).y >= floorY) return;
+  }
+}
+
+/**
+ * Hands-and-feet shapes posed straight in metres: the hip at `hip`, the trunk at 2D angle `torso`, the
+ * ankles at `ankle` (y, z) and the wrists at `wrist` (y, z), both held still; knees bend forward, elbows
+ * bend back toward the feet.
+ */
+function plank(o: { hip: V3; torso: number; neck: number; ankle: [number, number]; wrist: [number, number]; foot: number; floorY?: number }) {
+  resetPose();
+  aim('pelvis', dirOf(o.torso), X);
+  aim('neck_01', dirOf(o.neck), X);
+  const mid = wpos(B.thigh_r).add(wpos(B.thigh_l)).multiplyScalar(0.5);
+  placeBy('pelvis', wpos(B.pelvis).add(o.hip.clone().sub(mid)));
+  for (const s of ['r', 'l']) {
+    const hipJ = wpos(B[`thigh_${s}`]);
+    const [th, sh] = ik3(hipJ, v(hipJ.x, o.ankle[0], o.ankle[1]), rest[`thigh_${s}`].len, rest[`calf_${s}`].len, v(0, 0.2, 1));
+    aim(`thigh_${s}`, th, X);
+    aim(`calf_${s}`, sh, X);
+    footOnFloor(s, o.foot, o.floorY);
+    const shJ = wpos(B[`upperarm_${s}`]);
+    const [ua, fa] = ik3(shJ, v(shJ.x, o.wrist[0], o.wrist[1]), rest[`upperarm_${s}`].len, rest[`lowerarm_${s}`].len, v(0, 0.3, -1));
+    aim(`upperarm_${s}`, ua, v(0, 0, -1));
+    aim(`lowerarm_${s}`, fa, v(0, 0, -1));
+    aim(`hand_${s}`, v(0, -0.15, 1), v(0, -1, 0));
+  }
+}
+
+/** 0 at the keyframe whose torso angle is `low`, 1 at `high`, following the 2D timing */
+function phase(id: string, s: number, low: number, high: number) {
+  const p = poseAt(FIGURES[id].frames, s);
+  return THREE.MathUtils.clamp((p.torso - low) / (high - low), 0, 1);
+}
+
+const lerp = THREE.MathUtils.lerp;
+
 /** Exercises whose 2D drawing relies on foreshortening: posed directly in 3D, timed by their 2D keyframes. */
 const SPECIAL: Record<string, (s: number) => void> = {
+  // pike push-up: hips high, hands and feet still; the head goes down in front of the hands
+  pike_pushup: (s) => {
+    const u = phase('pike_pushup', s, 48, 73); // 1 = arms straight, 0 = head down
+    plank({
+      hip: v(0, lerp(0.73, 0.85, u), lerp(-0.15, -0.25, u)),
+      torso: lerp(37, 50, u),
+      neck: lerp(25, 40, u),
+      ankle: [0.12, -0.85],
+      wrist: [WRIST_H, 0.2],
+      foot: 60,
+    });
+  },
+  // the same with the feet on a box: the trunk close to upright, the head goes down to the floor
+  elevated_pike_pushup: (s) => {
+    const u = phase('elevated_pike_pushup', s, 20, 28);
+    const top = (F - 88) * S;
+    plank({
+      hip: v(0, lerp(0.85, 0.98, u), lerp(-0.2, -0.25, u)),
+      torso: lerp(10, 20, u),
+      neck: lerp(5, 15, u),
+      ankle: [top + 0.12, -1.04],
+      wrist: [WRIST_H, 0.0],
+      foot: 60,
+      floorY: top + 0.012,
+    });
+  },
   // standing, arms out to the sides, small circles
   arm_circles: (s) => {
     resetPose();
@@ -514,6 +620,11 @@ export async function setup(o: { id: string; w: number; h: number; yaw: number; 
   });
 
   const plan = planFor(o.id);
+  // hands are placed relative to the model's shoulders, measured once on the first keyframe
+  if (!SPECIAL[o.id]) {
+    applyPose(plan, f.frames[0].pose);
+    plan.armShift = wpos(B.upperarm_r).z - W(solve(f.frames[0].pose, 'side').shoulderN).z;
+  }
   const fps = 30;
   const n = Math.max(1, Math.round(loopSeconds(f.frames) * fps));
 
@@ -610,7 +721,7 @@ function poseTime(plan: Plan, sec: number) {
     sp(sec);
     armature.position.y += plan.lift;
     body.updateMatrixWorld(true);
-  } else applyPose(plan, poseAt(FIGURES[plan.id].frames, sec));
+  } else applyPose(plan, poseAt(FIGURES[plan.id].frames, sec), endsAt(FIGURES[plan.id].frames, sec));
 }
 
 export function frame(i: number): string {
