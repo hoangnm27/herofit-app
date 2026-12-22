@@ -7,6 +7,7 @@ import { deriveConstraints } from '@/domain/engine';
 import type { ProfileDraft } from '@/domain/intent';
 import { deloadSafe, deloadSets, isDeloadWeek, suggestNext, type ProgressSuggestion } from '@/domain/progression';
 import type { ActiveWorkout } from '@/domain/active';
+import { EXERCISE_BY_ID } from '@/domain/catalog';
 import { DEFAULT_REMINDER, type Reminder } from '@/domain/reminders';
 import type { BodyMeasure, Plan, Prescription, Profile, Session, WorkoutLog } from '@/domain/types';
 
@@ -148,14 +149,17 @@ export function planWeek(plan: Plan, now = new Date()): number {
 /** The session as it should be trained today: progression overrides plus deload weeks. */
 export function effectiveSession(session: Session, overrides: Record<string, Prescription>, week: number): Session {
   const deload = isDeloadWeek(week);
+  // a plan keeps the prescriptions it was made with, so a two-sided exercise is read from the catalog
+  const sides = (rx: Prescription): Prescription =>
+    rx.perSide || !EXERCISE_BY_ID[rx.exerciseId]?.unilateral ? rx : { ...rx, perSide: true };
   return {
     ...session,
     blocks: session.blocks.map((b) => {
-      if (b.kind !== 'main') return b;
+      if (b.kind !== 'main') return { ...b, items: b.items.map(sides) };
       return {
         ...b,
         items: b.items.map((rx, i) => {
-          const o = b.circuit ? rx : (overrides[`${session.id}#${i}`] ?? rx);
+          const o = sides(b.circuit ? rx : (overrides[`${session.id}#${i}`] ?? rx));
           return deload ? { ...o, sets: deloadSets(o.sets) } : o;
         }),
       };

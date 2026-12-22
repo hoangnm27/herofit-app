@@ -173,13 +173,13 @@ export const EXERCISES: Exercise[] = [
   }),
   ex({
     id: 'worlds_greatest_stretch', media: [M.lowLungeReach], name: { vi: 'Giãn cơ tổng hợp', en: "World's greatest stretch" },
-    disciplines: ['mobility'], pattern: 'mobility', primary: ['mobility'], difficulty: 2, minAge: 10, mode: 'time',
+    disciplines: ['mobility'], pattern: 'mobility', primary: ['mobility'], unilateral: true, difficulty: 2, minAge: 10, mode: 'time',
     stresses: ['hip'],
     cues: ['Bước dài về trước thành tư thế lunge', 'Khuỷu tay cùng bên hạ xuống sát bàn chân', 'Mở ngực, xoay tay lên trần'],
   }),
   ex({
     id: 'open_book', name: { vi: 'Xoay lưng ngực (open book)', en: 'Open book rotation' }, disciplines: ['mobility'],
-    pattern: 'mobility', primary: ['mobility', 'upper_back'], difficulty: 1, minAge: 8, mode: 'time',
+    pattern: 'mobility', primary: ['mobility', 'upper_back'], unilateral: true, difficulty: 1, minAge: 8, mode: 'time',
     cues: ['Nằm nghiêng, gối gập 90 độ', 'Mở tay trên ra sau, mắt nhìn theo tay', 'Giữ gối dính sát sàn'],
   }),
   ex({
@@ -628,7 +628,7 @@ export const EXERCISES: Exercise[] = [
   }),
   ex({
     id: 'pallof_press', media: [M.pallofCable], name: { vi: 'Pallof press', en: 'Pallof press' }, disciplines: ['strength'], pattern: 'core_rotation',
-    primary: ['obliques', 'abs'], requires: ['band'], difficulty: 1, minAge: 10,
+    primary: ['obliques', 'abs'], requires: ['band'], unilateral: true, difficulty: 1, minAge: 10,
     cues: ['Móc dây ngang ngực, đứng nghiêng với điểm móc', 'Đẩy tay thẳng ra trước, không để thân xoay'],
   }),
 
@@ -680,12 +680,12 @@ export const EXERCISES: Exercise[] = [
   }),
   ex({
     id: 'supine_twist', media: [M.supineTwist], name: { vi: 'Xoay vặn nằm ngửa', en: 'Supine twist' }, disciplines: ['yoga', 'mobility'],
-    pattern: 'yoga_pose', primary: ['mobility', 'obliques'], difficulty: 1, minAge: 7, mode: 'time', supine: true,
+    pattern: 'yoga_pose', primary: ['mobility', 'obliques'], unilateral: true, difficulty: 1, minAge: 7, mode: 'time', supine: true,
     cues: ['Nằm ngửa, gối gập sang một bên', 'Vai giữ trên sàn', 'Đổi bên'],
   }),
   ex({
     id: 'low_lunge_stretch', media: [M.lowLunge], name: { vi: 'Giãn cơ hông trước', en: 'Low lunge hip flexor stretch' },
-    disciplines: ['yoga', 'mobility'], pattern: 'yoga_pose', primary: ['mobility'], difficulty: 1, minAge: 7, mode: 'time',
+    disciplines: ['yoga', 'mobility'], pattern: 'yoga_pose', primary: ['mobility'], unilateral: true, difficulty: 1, minAge: 7, mode: 'time',
     stresses: ['knee'], cues: ['Gối sau đặt trên đệm', 'Đẩy hông nhẹ về trước', 'Siết mông bên chân sau'],
   }),
   ex({

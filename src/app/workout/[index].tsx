@@ -17,6 +17,10 @@ import { useLayout } from '@/ui/layout';
 import { ExerciseMedia } from '@/ui/media';
 import { C, R, S, T } from '@/ui/theme';
 
+/** seconds between the two sides of a timed two-sided exercise, to change position */
+const SWITCH_SEC = 5;
+const workSeconds = (rx: Prescription) => (rx.seconds ?? 30) * (rx.perSide ? 2 : 1) + (rx.perSide ? SWITCH_SEC : 0);
+
 type Step =
   | { kind: 'work'; rx: Prescription; block: Block; set: number; sets: number; timed: boolean; seconds: number }
   | { kind: 'rest'; seconds: number; nextId?: string };
@@ -28,7 +32,7 @@ function buildSteps(blocks: Block[]): Step[] {
       const rounds = b.rounds ?? 1;
       for (let r = 1; r <= rounds; r++)
         b.items.forEach((rx) => {
-          steps.push({ kind: 'work', rx, block: b, set: r, sets: rounds, timed: true, seconds: (rx.seconds ?? 30) * (rx.perSide ? 2 : 1) });
+          steps.push({ kind: 'work', rx, block: b, set: r, sets: rounds, timed: true, seconds: workSeconds(rx) });
           steps.push({ kind: 'rest', seconds: rx.restSec });
         });
       continue;
@@ -36,7 +40,7 @@ function buildSteps(blocks: Block[]): Step[] {
     for (const rx of b.items)
       for (let s = 1; s <= rx.sets; s++) {
         const timed = rx.seconds !== undefined;
-        steps.push({ kind: 'work', rx, block: b, set: s, sets: rx.sets, timed, seconds: (rx.seconds ?? 0) * (rx.perSide ? 2 : 1) });
+        steps.push({ kind: 'work', rx, block: b, set: s, sets: rx.sets, timed, seconds: timed ? workSeconds(rx) : 0 });
         steps.push({ kind: 'rest', seconds: rx.restSec });
       }
   }
@@ -304,15 +308,58 @@ function WorkStep({ step, onDone }: { step: Extract<Step, { kind: 'work' }>; onD
   const [pain, setPain] = useState(false);
   const [running, setRunning] = useState(false);
   const [left] = useCountdown(step.seconds, running, () => onDone({ seconds: step.rx.seconds, pain }));
-  const half = Math.floor(step.seconds / 2);
   const { split, mediaHeight } = useLayout();
+  const two = !!step.rx.perSide;
+  // timed: first side, a short pause to change position, second side
+  const side = step.rx.seconds ?? 30;
+  const phase: 1 | 'switch' | 2 = !two || !step.timed ? 1 : left > side + SWITCH_SEC ? 1 : left > side ? 'switch' : 2;
+  const shown = !two || !step.timed ? left : phase === 1 ? left - side - SWITCH_SEC : phase === 'switch' ? left - side : left;
+  // counted reps: the first side's count is kept while the second side is counted
+  const [repSide, setRepSide] = useState<1 | 2>(1);
+  const [firstReps, setFirstReps] = useState<number>();
+  const curSide = step.timed ? phase : repSide;
 
   useEffect(() => {
     say(ex.name.vi);
   }, [ex.name.vi]);
+  const prevPhase = useRef(phase);
   useEffect(() => {
-    if (step.rx.perSide && running && left === half && half > 0) say('Đổi bên');
-  }, [left, half, running, step.rx.perSide]);
+    if (phase === prevPhase.current) return;
+    prevPhase.current = phase;
+    if (phase === 'switch') {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      say('Đổi bên');
+    } else if (phase === 2) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      say('Bên thứ hai, bắt đầu');
+    }
+  }, [phase]);
+  // count the last seconds of the first side too, not only of the whole step
+  useEffect(() => {
+    if (running && phase === 1 && two && step.timed && shown > 0 && shown <= 3) Haptics.selectionAsync();
+  }, [running, phase, two, step.timed, shown]);
+  const switchReps = () => {
+    setFirstReps(reps);
+    setReps(step.rx.reps?.[1] ?? 10);
+    setRepSide(2);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    say('Đổi bên');
+  };
+  const sideBadge = two && (
+    <View
+      accessibilityLiveRegion="polite"
+      style={{
+        alignSelf: 'center',
+        paddingHorizontal: S.lg,
+        paddingVertical: S.xs,
+        borderRadius: R.pill,
+        backgroundColor: curSide === 'switch' ? C.accent : C.surface2,
+      }}>
+      <Text v="h3" color={curSide === 'switch' ? C.bg : C.text}>
+        {curSide === 'switch' ? 'ĐỔI BÊN' : curSide === 1 ? 'Bên thứ nhất (1/2)' : 'Bên thứ hai (2/2)'}
+      </Text>
+    </View>
+  );
 
   const cues = (
     <Card>
@@ -340,8 +387,9 @@ function WorkStep({ step, onDone }: { step: Extract<Step, { kind: 'work' }>; onD
 
       {step.timed ? (
         <View style={{ alignItems: 'center', gap: S.md }}>
-          <Text style={[T.num, { fontSize: 72, lineHeight: 88 }]}>{fmt(left)}</Text>
-          {step.rx.perSide && <Text v="small" color={C.muted}>Đổi bên ở giữa hiệp</Text>}
+          {sideBadge}
+          <Text style={[T.num, { fontSize: 72, lineHeight: 88 }, phase === 'switch' && { color: C.accent }]}>{fmt(shown)}</Text>
+          {phase === 'switch' && <Text v="small" color={C.muted}>Chuyển tư thế sang bên còn lại</Text>}
           <Row>
             <Button title={running ? 'Tạm dừng' : 'Bắt đầu'} icon={running ? 'pause' : 'play'} onPress={() => setRunning((r) => !r)} />
             <Button title="Xong" kind="secondary" onPress={() => onDone({ seconds: step.rx.seconds, pain })} />
@@ -349,7 +397,9 @@ function WorkStep({ step, onDone }: { step: Extract<Step, { kind: 'work' }>; onD
         </View>
       ) : (
         <Card>
-          <Label>Số rep đã làm{step.rx.perSide ? ' (mỗi bên)' : ''}</Label>
+          {sideBadge}
+          <Label>{`Số rep đã làm${two ? (repSide === 1 ? ' - bên thứ nhất' : ' - bên thứ hai') : ''}`}</Label>
+          {firstReps !== undefined && <Text v="small" color={C.muted} style={{ textAlign: 'center' }}>{`Bên thứ nhất: ${firstReps} rep`}</Text>}
           <Row style={{ justifyContent: 'center' }} gap={S.xl}>
             <Stepper label="-" onPress={() => setReps((r) => Math.max(0, r - 1))} />
             <Text style={T.num}>{reps}</Text>
@@ -368,7 +418,11 @@ function WorkStep({ step, onDone }: { step: Extract<Step, { kind: 'work' }>; onD
       )}
 
       <Chip label={pain ? 'Có đau khớp trong hiệp này' : 'Đau khớp? Chạm để báo'} selected={pain} onPress={() => setPain((p) => !p)} />
-      {!step.timed && <Button title="Xong hiệp" icon="check" onPress={() => onDone({ reps, rir, pain })} />}
+      {!step.timed && two && repSide === 1 && <Button title="Xong bên thứ nhất, đổi bên" icon="next" onPress={switchReps} />}
+      {!step.timed && (!two || repSide === 2) && (
+        // the weaker side sets the pace of progression
+        <Button title="Xong hiệp" icon="check" onPress={() => onDone({ reps: Math.min(reps, firstReps ?? reps), rir, pain })} />
+      )}
     </>
   );
 
