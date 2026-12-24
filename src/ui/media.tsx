@@ -70,6 +70,8 @@ export function ExerciseMedia({ exercise, height = 230 }: { exercise: Exercise; 
     // the 3D clips first, the simple drawing last
     const views = [...clips.map((c, k) => ({ clip: c, name: k === 0 ? '3D' : `3D, ${SECOND_VIEW[exercise.id] ?? 'Nhìn ngang'}` })), { clip: undefined, name: 'Hình vẽ' }];
     const cur = views[view % views.length];
+    // a caption may open with the angle of the drawing ("Nhìn từ ..."); the 3D clips have their own angles
+    const caption = cur.clip ? figure.caption?.replace(/^Nhìn từ [^.]+\.\s*/, '') : figure.caption;
     // the clips are 4:3: size the card to them so no bars show; same height as other media on a phone,
     // a little bigger on a tablet where the card is wide
     const clipH = Math.min((boxW * 3) / 4, Platform.OS === 'ios' && Platform.isPad ? height * 1.6 : height);
@@ -85,7 +87,7 @@ export function ExerciseMedia({ exercise, height = 230 }: { exercise: Exercise; 
             padding: cur.clip ? 0 : S.md,
           }}
           accessible
-          accessibilityLabel={`${cur.clip ? 'Hình 3D' : 'Hình minh họa'} động tác: ${figure.caption ?? exercise.name.vi}`}>
+          accessibilityLabel={`${cur.clip ? 'Hình 3D' : 'Hình minh họa'} động tác: ${caption ?? exercise.name.vi}`}>
           {cur.clip ? <LocalVideo key={cur.clip} uri={cur.clip} /> : <FigureView anim={figure} />}
           {views.length > 1 && (
             <Pressable
@@ -97,9 +99,9 @@ export function ExerciseMedia({ exercise, height = 230 }: { exercise: Exercise; 
             </Pressable>
           )}
         </View>
-        {figure.caption && (
+        {caption && (
           <Text v="small" color={C.muted}>
-            {figure.caption}
+            {caption}
           </Text>
         )}
         <Text v="small" color={C.faint}>

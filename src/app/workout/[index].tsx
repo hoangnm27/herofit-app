@@ -171,7 +171,8 @@ export default function Workout() {
   const quit = () => {
     // Nothing logged yet (only warm-up or nothing at all): leave without recording a session,
     // otherwise an empty visit would count toward the weekly target and the streak.
-    if (Object.keys(logs).length === 0) {
+    const counted = new Set(session.blocks.filter((b) => b.kind === 'main' || b.kind === 'conditioning').flatMap((b) => b.items.map((rx) => rx.exerciseId)));
+    if (!Object.keys(logs).some((id) => counted.has(id))) {
       Alert.alert('Thoát buổi tập?', 'Chưa có hiệp nào được ghi, buổi này sẽ không được tính.', [
         { text: 'Tập tiếp', style: 'cancel' },
         {

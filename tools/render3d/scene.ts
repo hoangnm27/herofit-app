@@ -28,7 +28,7 @@ interface Rest {
 const rest: Record<string, Rest> = {};
 let S = 0.022; // metres per figure unit, set from the leg length
 let ANKLE_H = 0.086;
-const WRIST_H = 0.055; // wrist above the floor with the palm flat
+const WRIST_H = 0.04; // wrist above the floor with the palm flat
 
 function wpos(b: THREE.Object3D) {
   return b.getWorldPosition(v());
@@ -119,6 +119,7 @@ async function loadBody(scene: THREE.Scene) {
     remember(`upperarm_${s}`, `lowerarm_${s}`, down);
     remember(`lowerarm_${s}`, `hand_${s}`, down);
     remember(`hand_${s}`, `middle_01_${s}`, down);
+    remember(`ball_${s}`, `ball_leaf_${s}`, X);
   }
   remember('pelvis', 'neck_01', X);
   remember('neck_01', 'Head', X);
@@ -331,7 +332,7 @@ function applyPose(plan: Plan, pose: Pose, ends?: ReturnType<typeof endsAt>) {
     const armRef = mode === 'down' ? v(0, 0, toFeet) : mode === 'grip' ? v(0, 0, 1) : medial;
     aim(`upperarm_${s}`, ua, armRef);
     aim(`lowerarm_${s}`, fa, armRef);
-    if (mode === 'down' && handAt) aim(`hand_${s}`, v(0, -0.15, 1), v(0, 0, 0).add(v(0, 1, 0)).multiplyScalar(-1));
+    if (mode === 'down' && handAt) flatHand(s, v(0, 0, 1));
     if (mode === 'grip') curl(s, 1.2);
   }
   body.updateMatrixWorld(true);
@@ -345,6 +346,117 @@ function curl(s: string, amt: number) {
     }
 }
 
+
+/** turn a bone in the world about `axis`, on top of its current pose */
+function spin(name: string, axis: V3, angle: number) {
+  const b = B[name];
+  const world = new THREE.Quaternion().setFromAxisAngle(axis, angle).multiply(wquat(b));
+  b.quaternion.copy(wquat(b.parent!).invert().multiply(world));
+  b.updateMatrixWorld(true);
+}
+
+/** swing a bone the shortest way so that it points at its child along `dir` */
+function swing(name: string, child: string, dir: V3) {
+  const b = B[name];
+  const cur = wpos(B[child]).sub(wpos(b)).normalize();
+  const world = new THREE.Quaternion().setFromUnitVectors(cur, dir.clone().normalize()).multiply(wquat(b));
+  b.quaternion.copy(wquat(b.parent!).invert().multiply(world));
+  b.updateMatrixWorld(true);
+}
+
+const FINGERS = ['index', 'middle', 'ring', 'pinky'];
+
+/** palm down with the fingers along `dir` (seen from above): fingers straight, thumb out to the side, nothing below the palm */
+function flatHand(s: string, dir: V3, droop = 0) {
+  const d = v(dir.x, 0, dir.z).normalize();
+  const h = d.clone().add(v(0, -droop, 0));
+  aim(`hand_${s}`, h.clone().add(v(0, -0.1, 0)), v(0, -1, 0));
+  for (const f of FINGERS) for (const k of ['01', '02', '03']) {
+    const child = k === '03' ? `${f}_04_leaf_${s}` : `${f}_0${+k + 1}_${s}`;
+    const spread = { index: 0.1, middle: 0.02, ring: -0.08, pinky: -0.2 }[f]!;
+    const inner = v(d.z, 0, -d.x).multiplyScalar(s === 'r' ? 1 : -1);
+    swing(`${f}_${k}_${s}`, child, h.clone().addScaledVector(inner, spread).add(v(0, k === '01' ? -0.06 : -0.02, 0)));
+  }
+  const inner = v(d.z, 0, -d.x).multiplyScalar(s === 'r' ? 1 : -1);
+  for (const [k, c] of [['01', 'thumb_02'], ['02', 'thumb_03'], ['03', 'thumb_04_leaf']]) swing(`thumb_${k}_${s}`, `${c}_${s}`, h.clone().multiplyScalar(0.8).addScaledVector(inner, 0.75).add(v(0, k === '01' ? -0.12 : -0.02, 0)));
+}
+
+/** close the hand round a bar or a handle; the hand already points along the forearm */
+function fist(s: string, amt = 1.25) {
+  curl(s, amt);
+  const palm = wpos(B[`middle_02_${s}`]);
+  for (const [k, c] of [['01', 'thumb_02'], ['02', 'thumb_03'], ['03', 'thumb_04_leaf']]) {
+    const from = wpos(B[`thumb_${k}_${s}`]);
+    swing(`thumb_${k}_${s}`, `${c}_${s}`, palm.clone().sub(from));
+  }
+}
+
+/** a leg to an ankle target; the knee hinge follows the plane of the bend, so turned-out knees look natural */
+function leg3(s: string, ankle: V3, pole: V3, foot: V3, toes?: V3) {
+  const root = wpos(B[`thigh_${s}`]);
+  const [th, sh] = ik3(root, ankle, rest[`thigh_${s}`].len, rest[`calf_${s}`].len, pole);
+  const hinge = new THREE.Vector3().crossVectors(th, sh).addScaledVector(X, 0.12);
+  aim(`thigh_${s}`, th, hinge);
+  aim(`calf_${s}`, sh, hinge);
+  const side = v(foot.z, 0, -foot.x);
+  const ref = side.lengthSq() > 0.02 ? (side.x < 0 ? side.negate() : side) : X;
+  aim(`foot_${s}`, foot, ref);
+  if (toes) aim(`ball_${s}`, toes, ref);
+}
+
+/** an arm to a wrist target, elbow toward `pole`, palm side of the arm along `palm` */
+function arm3(s: string, wrist: V3, pole: V3, palm: V3) {
+  const root = wpos(B[`upperarm_${s}`]);
+  const [ua, fa] = ik3(root, wrist, rest[`upperarm_${s}`].len, rest[`lowerarm_${s}`].len, pole);
+  aim(`upperarm_${s}`, ua, palm);
+  aim(`lowerarm_${s}`, fa, palm);
+  aim(`hand_${s}`, fa, palm);
+}
+
+/** raise the shoulder girdle, as real shoulders do when the arms go overhead (angle in degrees) */
+function liftShoulder(s: string, deg: number) {
+  const out = wpos(B[`upperarm_${s}`]).sub(wpos(B[`clavicle_${s}`]));
+  const up = wpos(B.neck_01).sub(wpos(B.spine_03)).normalize();
+  spin(`clavicle_${s}`, new THREE.Vector3().crossVectors(out, up).normalize(), (deg * Math.PI) / 180);
+}
+
+/** trunk from the hip joints at `hip` along 2D angle `torso`, head along `neck` */
+function trunk(hip: V3, torso: number, neck: number) {
+  resetPose();
+  aim('pelvis', dirOf(torso), X);
+  aim('neck_01', dirOf(neck), X);
+  const mid = wpos(B.thigh_r).add(wpos(B.thigh_l)).multiplyScalar(0.5);
+  placeBy('pelvis', wpos(B.pelvis).add(hip.clone().sub(mid)));
+}
+
+const SIDES = [['r', -1], ['l', 1]] as const;
+
+/** ankle height that puts the ball of the foot on a surface at `y` when the foot points along `foot` */
+const onToes = (foot: V3, y = 0) => y + 0.026 + rest.foot_r.len * Math.abs(foot.clone().normalize().y);
+const TOES = v(0, -0.02, 1);
+
+/** the hand between two poses: 0 = as it is now, 1 = flat on the floor */
+function flattenHand(s: string, dir: V3, k: number) {
+  if (k <= 0) return;
+  const names = Object.keys(B).filter((n) => n === `hand_${s}` || (n.endsWith(`_${s}`) && /thumb|index|middle|ring|pinky/.test(n) && !n.includes('leaf')));
+  const from = names.map((n) => B[n].quaternion.clone());
+  flatHand(s, dir);
+  names.forEach((n, i) => B[n].quaternion.copy(from[i].slerp(B[n].quaternion.clone(), k)));
+  B[`hand_${s}`].updateMatrixWorld(true);
+}
+
+/**
+ * Four-limb gait on the spot. Opposite hand and foot step together: `z` runs from -1 (back) to 1 (front),
+ * `up` is 0 on the floor and 1 at the top of the step.
+ */
+function gait(s: number, total: number, first: boolean) {
+  const u = ((s / total) % 1 + (first ? 0 : 0.5)) % 1;
+  if (u < 0.5) {
+    const k = u / 0.5;
+    return { z: -Math.cos(Math.PI * k), up: Math.sin(Math.PI * k) ** 1.5 };
+  }
+  return { z: Math.cos(Math.PI * ((u - 0.5) / 0.5)), up: 0 };
+}
 
 function resetPose() {
   body.traverse((o) => {
@@ -392,7 +504,7 @@ function footOnFloor(s: string, a: number, floorY = 0.012) {
  * ankles at `ankle` (y, z) and the wrists at `wrist` (y, z), both held still; knees bend forward, elbows
  * bend back toward the feet.
  */
-function plank(o: { hip: V3; torso: number; neck: number; ankle: [number, number]; wrist: [number, number]; foot: number; floorY?: number }) {
+function plank(o: { hip: V3; torso: number; neck: number; ankle: [number, number]; wrist: [number, number]; foot: V3 }) {
   resetPose();
   aim('pelvis', dirOf(o.torso), X);
   aim('neck_01', dirOf(o.neck), X);
@@ -403,12 +515,13 @@ function plank(o: { hip: V3; torso: number; neck: number; ankle: [number, number
     const [th, sh] = ik3(hipJ, v(hipJ.x, o.ankle[0], o.ankle[1]), rest[`thigh_${s}`].len, rest[`calf_${s}`].len, v(0, 0.2, 1));
     aim(`thigh_${s}`, th, X);
     aim(`calf_${s}`, sh, X);
-    footOnFloor(s, o.foot, o.floorY);
+    aim(`foot_${s}`, o.foot, X);
+    aim(`ball_${s}`, TOES, X);
     const shJ = wpos(B[`upperarm_${s}`]);
     const [ua, fa] = ik3(shJ, v(shJ.x, o.wrist[0], o.wrist[1]), rest[`upperarm_${s}`].len, rest[`lowerarm_${s}`].len, v(0, 0.3, -1));
     aim(`upperarm_${s}`, ua, v(0, 0, -1));
     aim(`lowerarm_${s}`, fa, v(0, 0, -1));
-    aim(`hand_${s}`, v(0, -0.15, 1), v(0, -1, 0));
+    flatHand(s, v(0, 0, 1));
   }
 }
 
@@ -426,12 +539,12 @@ const SPECIAL: Record<string, (s: number) => void> = {
   pike_pushup: (s) => {
     const u = phase('pike_pushup', s, 48, 73); // 1 = arms straight, 0 = head down
     plank({
-      hip: v(0, lerp(0.73, 0.85, u), lerp(-0.15, -0.25, u)),
+      hip: v(0, lerp(0.73, 0.83, u), lerp(-0.15, -0.23, u)),
       torso: lerp(37, 50, u),
       neck: lerp(25, 40, u),
-      ankle: [0.12, -0.85],
+      ankle: [onToes(PIKE_FOOT), -0.78],
       wrist: [WRIST_H, 0.2],
-      foot: 60,
+      foot: PIKE_FOOT,
     });
   },
   // the same with the feet on a box: the trunk close to upright, the head goes down to the floor
@@ -442,10 +555,9 @@ const SPECIAL: Record<string, (s: number) => void> = {
       hip: v(0, lerp(0.85, 0.98, u), lerp(-0.2, -0.25, u)),
       torso: lerp(10, 20, u),
       neck: lerp(5, 15, u),
-      ankle: [top + 0.12, -1.04],
+      ankle: [onToes(PIKE_FOOT, top), -1.04],
       wrist: [WRIST_H, 0.0],
-      foot: 60,
-      floorY: top + 0.012,
+      foot: PIKE_FOOT,
     });
   },
   // standing, arms out to the sides, small circles
@@ -471,64 +583,172 @@ const SPECIAL: Record<string, (s: number) => void> = {
     const p = poseAt(FIGURES.archer_pushup.frames, s);
     const shift = (p.hip[0] - 100) / 12; // -1 .. 1
     const down = (p.hip[1] - 92 + 10) / 18; // 0 top .. 1 low
-    const shoulderH = 0.6 - 0.3 * down;
-    const shoulders = v(shift * 0.24, shoulderH, 0);
+    const shoulderH = 0.415 - 0.17 * down;
+    const shoulders = v(shift * 0.135, shoulderH, 0);
     // a straight body from the shoulders to the ankles, the balls of the feet on the floor
     const L = rest.pelvis.len + rest.thigh_r.len + rest.calf_r.len + 0.06;
-    const dh = shoulderH - 0.17;
-    const ankles = v(0, 0.17, -Math.sqrt(L * L - dh * dh));
+    const foot = v(0, -1, 0.25);
+    const dh = shoulderH - onToes(foot);
+    const ankles = v(0, onToes(foot), -Math.sqrt(L * L - dh * dh));
     const dir = shoulders.clone().sub(ankles).normalize();
     aim('pelvis', dir, X);
     aim('neck_01', dir.clone().add(v(0, 0.25, 0)), X);
     for (const side of ['r', 'l']) {
       aim(`thigh_${side}`, dir.clone().negate(), X);
       aim(`calf_${side}`, dir.clone().negate(), X);
-      aim(`foot_${side}`, v(0, -1, 0.15), X);
+      aim(`foot_${side}`, foot, X);
+      aim(`ball_${side}`, v(0, 0.12, 1), X);
     }
     body.updateMatrixWorld(true);
     const mid = wpos(B.upperarm_r).add(wpos(B.upperarm_l)).multiplyScalar(0.5);
     placeBy('pelvis', wpos(B.pelvis).add(shoulders.clone().sub(mid)));
     for (const [side, sg] of [['r', -1], ['l', 1]] as const) {
       const root = wpos(B[`upperarm_${side}`]);
-      const hand = v(sg * 0.62, 0.035, 0.04);
-      const [ua, fa] = ik3(root, hand, rest[`upperarm_${side}`].len, rest[`lowerarm_${side}`].len + 0.04, v(sg, 0.2, -1));
+      const hand = v(sg * 0.52, WRIST_H, 0.04);
+      const [ua, fa] = ik3(root, hand, rest[`upperarm_${side}`].len, rest[`lowerarm_${side}`].len, v(sg, 0.2, -1));
       aim(`upperarm_${side}`, ua, v(0, 0, -1));
       aim(`lowerarm_${side}`, fa, v(0, 0, -1));
-      aim(`hand_${side}`, v(-sg * 0.25, -0.1, 1), v(0, -1, 0));
+      flatHand(side, v(sg * 0.3, 0, 1));
     }
   },
-  // lying on the left side, knees bent, the top arm opens over to the other side, chest following
+  // lying on the left side on a mat, knees bent and stacked; the top arm opens up and over to the other
+  // side, the chest and the eyes follow, the knees stay down
   open_book: (s) => {
     resetPose();
-    const t = book(s);
-    const front = v(-1, 0, 0);
-    const up = v(0, 1, 0);
-    aim('pelvis', v(0, 0, 1), v(0, -1, 0));
-    // the chest turns with the top arm, the hips stay stacked
-    for (const [n, k] of [['spine_02', 0.25], ['spine_03', 0.35]] as const) {
-      B[n].quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(v(0, 1, 0), TWIST * k * t));
-      B[n].updateMatrixWorld(true);
+    const open = book(s) / Math.PI; // 0 closed .. 1 open
+    const Z = v(0, 0, 1);
+    const deg = Math.PI / 180;
+    aim('pelvis', v(0, 0.07, 1), v(0, -1, 0));
+    spin('pelvis', Z, -10 * deg * open);
+    for (const [n, a] of [['spine_01', 14], ['spine_02', 24], ['spine_03', 32]] as const) spin(n, Z, -a * deg * open);
+    // lying on the shoulder pushes it a little forward
+    spin('clavicle_l', v(0, 0, 1), 14 * deg);
+    aim('neck_01', v(-0.12 * (1 - open), 0.02, 1), v(0, -1, 0).applyAxisAngle(Z, -80 * deg * open));
+    for (const [side, dy] of [['r', -0.12], ['l', 0]] as const) {
+      aim(`thigh_${side}`, v(-1, dy, 0.1), v(0, -1, 0));
+      aim(`calf_${side}`, v(-0.1, dy * 0.3, -1), v(0, -1, 0));
+      aim(`foot_${side}`, v(-0.75, 0, -0.65), v(0, -1, 0));
     }
-    const look = front.clone().multiplyScalar(Math.cos(t * 0.8)).addScaledVector(up, Math.sin(t * 0.8));
-    aim('neck_01', v(0, 0, 1).add(look.multiplyScalar(0.25)), v(0, -1, 0));
-    for (const side of ['r', 'l']) {
-      aim(`thigh_${side}`, front.clone().add(v(0, 0, 0.15)), v(0, -1, 0));
-      aim(`calf_${side}`, v(0, 0, -1), v(0, -1, 0));
-      aim(`foot_${side}`, v(-0.2, 0, -1).add(v(0.9, 0, 0)), v(0, -1, 0));
+    // bottom arm straight forward on the floor, palm up
+    aim('upperarm_l', v(-1, 0, 0.1), v(0, 1, 0));
+    // the top arm turns about the long axis of the body; the palm turns with it
+    const a = -lerp(-4, 196, open) * deg;
+    const dir = v(-1, 0, 0.1).applyAxisAngle(Z, a);
+    const palm = v(0, -1, 0).applyAxisAngle(Z, a);
+    aim('upperarm_r', dir, palm);
+    aim('lowerarm_r', dir, palm);
+    if (LIE_Y === null) {
+      body.updateMatrixWorld(true);
+      LIE_Y = wpos(B.pelvis).y - lowestSkin(/pelvis|spine|thigh|calf|clavicle_l|upperarm_l/);
     }
-    // bottom arm straight forward on the floor
-    aim('upperarm_l', front.clone().add(v(0, 0, 0.1)), v(0, -1, 0));
-    aim('lowerarm_l', front.clone().add(v(0, 0, 0.1)), v(0, -1, 0));
-    const arm = front.clone().multiplyScalar(Math.cos(t)).addScaledVector(up, Math.sin(t));
-    aim('upperarm_r', arm.clone().add(v(0, 0, 0.05)), v(0, 0, 1));
-    aim('lowerarm_r', arm.clone().add(v(0, 0, 0.05)), v(0, 0, 1));
-    body.updateMatrixWorld(true);
-    // lie on the floor: lowest point of hips and shoulder at body thickness
-    placeBy('pelvis', wpos(B.pelvis).add(v(0, 0.15 - wpos(B.pelvis).y, 0)));
+    placeBy('pelvis', v(0, LIE_Y + 0.004, 0));
+    const sl = wpos(B.upperarm_l);
+    arm3('l', v(sl.x - 0.475, 0.05, sl.z + 0.06), v(0, 0.3, -1), v(0, 1, 0));
+  },
+  // hands and the balls of the feet on the floor, knees just off it, back flat; opposite hand and foot step
+  bear_crawl: (s) => {
+    const T = loopSeconds(FIGURES.bear_crawl.frames);
+    const sway = Math.sin((2 * Math.PI * s) / T);
+    trunk(v(0.012 * sway, 0.595, -0.27), 82, 104);
+    const tip = v(0, -1, 0.35);
+    for (const [side, sg] of SIDES) {
+      const hand = gait(s, T, side === 'r');
+      const foot = gait(s, T, side === 'l');
+      leg3(side, v(sg * 0.13, onToes(tip) + 0.05 * foot.up, -0.69 + 0.07 * foot.z), v(sg * 0.12, -1, 0.6), tip, TOES);
+      const sh = wpos(B[`upperarm_${side}`]);
+      arm3(side, v(sg * 0.2, WRIST_H + 0.07 * hand.up, sh.z + 0.03 + 0.09 * hand.z), v(sg * 0.35, 0.1, -1), v(0, 0, -1));
+      flatHand(side, v(sg * 0.08, 0, 1), 0.35 * hand.up);
+    }
+  },
+  // face up on hands and feet, hips lifted, hands behind the shoulders; opposite hand and foot step
+  crab_walk: (s) => {
+    const T = loopSeconds(FIGURES.crab_walk.frames);
+    trunk(v(0, 0.4 + 0.008 * Math.sin((4 * Math.PI * s) / T), 0), -110, -140);
+    for (const [side, sg] of SIDES) {
+      const hand = gait(s, T, side === 'r');
+      const foot = gait(s, T, side === 'l');
+      leg3(side, v(sg * 0.16, ANKLE_H + 0.06 * foot.up, 0.46 + 0.07 * foot.z), v(sg * 0.1, 1, 0.3), v(sg * 0.12, -0.45, 0.89));
+      const sh = wpos(B[`upperarm_${side}`]);
+      arm3(side, v(sg * 0.25, WRIST_H + 0.06 * hand.up, sh.z - 0.05 + 0.07 * hand.z), v(sg * 0.3, 0, -1), v(0, 0, 1));
+      flatHand(side, v(sg * 0.35, 0, 1), 0.3 * hand.up);
+    }
+  },
+  // deep squat with the knees out and the hands on the floor between them, spring up, land softly
+  frog_jump: (s) => {
+    const seg = (a: number, b: number) => THREE.MathUtils.clamp((s - a) / (b - a), 0, 1);
+    const ext = s < 1.65 ? ease(seg(1.1, 1.4)) : 1 - ease(seg(1.88, 2.3)); // 0 squat .. 1 stretched
+    const f = seg(1.38, 1.92);
+    const air = 0.28 * 4 * f * (1 - f);
+    const dip = -0.03 * Math.sin(Math.PI * seg(0.75, 1.15));
+    const heel = THREE.MathUtils.smoothstep(ext, 0.6, 1);
+    const ankleY = ANKLE_H + 0.085 * heel + air;
+    const hipY = lerp(0.31 + dip, ANKLE_H + 0.085 + 0.87, ext) + air;
+    trunk(v(0, hipY, lerp(-0.24, 0.03, ext)), lerp(111, 174, ext), lerp(128, 178, ext));
+    for (const [side, sg] of SIDES) {
+      const out = lerp(0.55, 0.12, ext);
+      const x = sg * lerp(0.23, 0.15, ext);
+      const foot = v(sg * out, 0, 1).normalize().multiplyScalar(lerp(0.89, 0.35, heel)).add(v(0, -lerp(0.45, 0.94, heel), 0));
+      const toes = air > 0.02 ? undefined : v(sg * out, -0.03, 1);
+      leg3(side, v(x, ankleY, lerp(0, 0.02, ext)), v(sg * lerp(1.1, 0.1, ext), 0.2, 0.8), foot, toes);
+      const swingUp = s < 1.7 ? ease(seg(1.0, 1.66)) : 1 - ease(seg(1.72, 2.36));
+      liftShoulder(side, 24 * swingUp);
+      const sh = wpos(B[`upperarm_${side}`]);
+      const ang = (lerp(12, 166, swingUp) * Math.PI) / 180;
+      const free = sh.clone().add(v(sg * 0.12, -Math.cos(ang), Math.sin(ang)).normalize().multiplyScalar(0.48));
+      const floor = v(sg * 0.1, WRIST_H, 0.24);
+      const k = THREE.MathUtils.smoothstep(swingUp, 0, 0.4);
+      arm3(side, floor.lerp(free, k), v(sg * 0.9, 0, -0.5), v(-sg, 0, -0.6));
+      flattenHand(side, v(0, 0, 1), 1 - THREE.MathUtils.smoothstep(swingUp, 0, 0.45));
+    }
+  },
+  // overhand grip wider than the shoulders, feet off the floor; the shoulder blades pull down and let go
+  dead_hang: (s) => {
+    const T = loopSeconds(FIGURES.dead_hang.frames);
+    const pull = (1 - Math.cos((2 * Math.PI * s) / T)) / 2;
+    trunk(v(0, 1.2, 0), 180, 184);
+    for (const [side] of SIDES) liftShoulder(side, lerp(34, 18, pull));
+    const reach = (rest.upperarm_r.len + rest.lowerarm_r.len) * 0.995;
+    const sh = wpos(B.upperarm_r);
+    const grip = v(-0.34, BAR_Y - 0.085, 0);
+    const dx = grip.x - sh.x;
+    placeBy('upperarm_r', v(sh.x, grip.y - Math.sqrt(reach * reach - dx * dx), 0));
+    for (const [side, sg] of SIDES) {
+      const hip = wpos(B[`thigh_${side}`]);
+      leg3(side, v(sg * 0.07, hip.y - 0.86, hip.z - 0.06), v(0, 0, 1), v(0, -0.92, 0.4));
+      arm3(side, v(sg * 0.34, BAR_Y - 0.085, 0), v(sg, 0, -0.2), v(0, 0, 1));
+      aim(`hand_${side}`, v(0, 1, 0.05), v(0, 0, 1));
+      fist(side);
+    }
+  },
+  // kneeling in front of a door, a band over the top of it; the elbows drive down to the ribs
+  band_lat_pulldown: (s) => {
+    const total = loopSeconds(FIGURES.band_lat_pulldown.frames);
+    const t = (s % total) * (3 / total);
+    const pull = t < 1 ? 1 - ease(t) : t < 1.3 ? 0 : t < 2.5 ? ease((t - 1.3) / 1.2) : 1;
+    trunk(v(0, 0.49, 0), lerp(178, 188, pull), lerp(182, 190, pull));
+    for (const [side, sg] of SIDES) {
+      const hip = wpos(B[`thigh_${side}`]);
+      leg3(side, v(sg * 0.16, 0.065, hip.z - 0.44), v(sg * 0.1, -1, 0.9), v(0, -0.12, -1), v(0, 0, -1));
+      liftShoulder(side, lerp(26, -4, pull));
+      const sh = wpos(B[`upperarm_${side}`]);
+      const high = sh.clone().add(v(sg * 0.1, 0.86, 0.46).normalize().multiplyScalar(0.485));
+      const near = sh.clone().add(v(sg * 0.13, 0.05, 0.15));
+      const wrist = high.lerp(near, pull).add(v(sg * 0.07 * Math.sin(Math.PI * pull), 0, 0));
+      arm3(side, wrist, v(sg * 0.55, -1, -0.35), v(0, -0.35, 1));
+      const to = ANCHOR3.clone().sub(wpos(B[`hand_${side}`])).normalize();
+      aim(`hand_${side}`, to.lerp(v(0, 1, 0.1), 0.45), v(0, -0.4, 1));
+      fist(side);
+    }
   },
 };
 
-let TWIST = 1;
+/** heels up, on the balls of the feet */
+const PIKE_FOOT = v(0, -0.75, 0.66);
+/** bar height, high enough to keep the feet off the floor */
+const BAR_Y = 2.34;
+/** where the band is fixed: over the top edge of a door in front of the exerciser */
+const ANCHOR3 = v(0, 2.0, 0.95);
+let LIE_Y: number | null = null;
 
 /** open book: top-arm angle over the loop (0 = forward, PI = open behind), same loop length as 2D */
 function book(s: number) {
@@ -550,6 +770,55 @@ function lowest() {
   return m;
 }
 
+/** lowest skin point per bone group (the bone with the most weight on each vertex), in metres */
+function skinLow(): Record<string, number> {
+  const low: Record<string, number> = {};
+  const p = v();
+  body.updateMatrixWorld(true);
+  body.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isSkinnedMesh) return;
+    m.skeleton.update();
+    const idx = m.geometry.attributes.skinIndex;
+    const w = m.geometry.attributes.skinWeight;
+    const n = m.geometry.attributes.position.count;
+    for (let i = 0; i < n; i++) {
+      let best = 0;
+      for (let k = 1; k < 4; k++) if (w.getComponent(i, k) > w.getComponent(i, best)) best = k;
+      const name = m.skeleton.bones[idx.getComponent(i, best)].name;
+      m.getVertexPosition(i, p).applyMatrix4(m.matrixWorld);
+      if (!(low[name] <= p.y)) low[name] = p.y;
+    }
+  });
+  return low;
+}
+const lowestSkin = (re: RegExp) => Math.min(...Object.entries(skinLow()).filter(([k]) => re.test(k)).map(([, y]) => y));
+
+/** audit: per body part, the lowest skin point over the loop and the frame it happens on, plus the largest jump of a joint between frames */
+export function audit(step = 6) {
+  const part = (b: string) => (/thumb|index|middle|ring|pinky|hand/.test(b) ? 'hand' + b.slice(-2) : /ball|foot/.test(b) ? 'foot' + b.slice(-2) : /calf/.test(b) ? 'calf' + b.slice(-2) : /thigh/.test(b) ? 'thigh' + b.slice(-2) : /arm/.test(b) ? 'arm' + b.slice(-2) : /Head|neck/i.test(b) ? 'head' : 'trunk');
+  const lo: Record<string, [number, number]> = {};
+  const hi: Record<string, number> = {};
+  let jump = [0, 0, ''] as [number, number, string];
+  let prev: Record<string, V3> | null = null;
+  for (let i = 0; i <= cur!.n; i++) {
+    poseTime(cur!.plan, (i % cur!.n) / cur!.fps);
+    const now: Record<string, V3> = {};
+    for (const k of ['Head', 'hand_r', 'hand_l', 'lowerarm_r', 'lowerarm_l', 'calf_r', 'calf_l', 'foot_r', 'foot_l', 'pelvis', 'middle_03_r', 'middle_03_l']) now[k] = wpos(B[k]);
+    if (prev) for (const k in now) { const d = now[k].distanceTo(prev[k]); if (d > jump[0]) jump = [+d.toFixed(3), i, k]; }
+    prev = now;
+    if (i % step === 0 && i < cur!.n) {
+      const f: Record<string, number> = {};
+      for (const [b, y] of Object.entries(skinLow())) f[part(b)] = Math.min(f[part(b)] ?? 9, y);
+      for (const k in f) {
+        if (!lo[k] || f[k] < lo[k][0]) lo[k] = [+f[k].toFixed(3), i];
+        hi[k] = Math.max(hi[k] ?? -9, +f[k].toFixed(3));
+      }
+    }
+  }
+  return { id: cur!.plan.id, jump, low: Object.fromEntries(Object.entries(lo).map(([k, [y, i]]) => [k, `${y}@${i} max ${hi[k]}`])) };
+}
+
 // ------------------------------------------------------------------------------------------------
 // scene
 
@@ -558,7 +827,8 @@ let scene: THREE.Scene;
 let camera: THREE.PerspectiveCamera;
 let cur: { plan: Plan; fps: number; n: number } | null = null;
 const propMeshes: THREE.Object3D[] = [];
-let band: { from: V3; mesh: THREE.Mesh } | null = null;
+let bands: { from: V3; hand: string; mesh: THREE.Mesh }[] = [];
+const MAT_IDS = ['open_book', 'dead_bug', 'hollow_hold'];
 
 function radialFade() {
   const c = document.createElement('canvas');
@@ -630,7 +900,7 @@ export async function setup(o: { id: string; w: number; h: number; yaw: number; 
 
   // bar: hang the body so straight arms reach it
   const bar = f.props.find((p) => p.kind === 'bar');
-  if (bar && bar.kind === 'bar') {
+  if (bar && bar.kind === 'bar' && !SPECIAL[o.id]) {
     applyPose(plan, f.frames[0].pose);
     const hand = wpos(B.hand_r);
     const want = (F - bar.y) * S - 0.03;
@@ -658,24 +928,48 @@ export async function setup(o: { id: string; w: number; h: number; yaw: number; 
       m.castShadow = m.receiveShadow = true;
       propMeshes.push(m);
     } else if (p.kind === 'bar') {
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1.1, 16), mat(0xa8b0bd, 0.3));
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1.3, 16), mat(0xa8b0bd, 0.3));
       m.rotation.z = Math.PI / 2;
-      applyPose(plan, f.frames[0].pose);
-      const h = wpos(B.hand_r).add(wpos(B.hand_l)).multiplyScalar(0.5);
-      m.position.set(0, (F - p.y) * S, h.z);
+      m.position.set(0, BAR_Y, 0.03);
       m.castShadow = true;
       propMeshes.push(m);
     } else if (p.kind === 'anchor') {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), mat(0xa8b0bd, 0.3));
-      m.position.copy(W([p.x, p.y]));
-      m.position.y += plan.lift;
-      propMeshes.push(m);
-      band = { from: m.position.clone(), mesh: new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 1, 10), mat(0x3fae6e, 0.5)) };
-      band.mesh.castShadow = true;
-      scene.add(band.mesh);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.0, 0.045), mat(0x3a4254, 0.8));
+      door.position.set(0, 1.0, ANCHOR3.z + 0.03);
+      door.receiveShadow = true;
+      propMeshes.push(door);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.025, 16, 12), mat(0xa8b0bd, 0.3));
+      knob.position.set(0.33, 1.0, ANCHOR3.z - 0.02);
+      propMeshes.push(knob);
+      for (const hand of ['r', 'l']) {
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 1, 10), mat(0x3fae6e, 0.5));
+        mesh.castShadow = true;
+        scene.add(mesh);
+        bands.push({ from: ANCHOR3.clone(), hand, mesh });
+      }
     }
   }
   for (const m of propMeshes) scene.add(m);
+  if (MAT_IDS.includes(o.id)) {
+    poseTime(plan, 0);
+    const bb = new THREE.Box3().setFromPoints(['Head', 'foot_r', 'foot_l', 'pelvis', 'hand_l'].map((k) => wpos(B[k])));
+    const c = bb.getCenter(v());
+    const wide = o.id === 'open_book' ? 1.0 : 0.75;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(wide, 0.012, 1.95), mat(0x1d434d, 0.95));
+    m.position.set(o.id === 'open_book' ? -0.12 : 0, -0.004, o.id === 'open_book' ? 0.05 : c.z);
+    m.receiveShadow = true;
+    scene.add(m);
+    if (o.id === 'open_book') {
+      const h = wpos(B.Head);
+      const top = h.y - 0.06;
+      const pillow = new THREE.Mesh(new THREE.CapsuleGeometry(top / 2, 0.22, 8, 20), mat(0x7e8798, 0.95));
+      pillow.rotation.z = Math.PI / 2;
+      pillow.scale.set(1, 1, 1.5);
+      pillow.position.set(h.x + 0.01, top / 2 + 0.002, h.z + 0.07);
+      pillow.castShadow = pillow.receiveShadow = true;
+      scene.add(pillow);
+    }
+  }
 
   // camera: fit every pose of the loop
   const pts: V3[] = [];
@@ -721,24 +1015,31 @@ function poseTime(plan: Plan, sec: number) {
     sp(sec);
     armature.position.y += plan.lift;
     body.updateMatrixWorld(true);
-  } else applyPose(plan, poseAt(FIGURES[plan.id].frames, sec), endsAt(FIGURES[plan.id].frames, sec));
+  } else {
+    applyPose(plan, poseAt(FIGURES[plan.id].frames, sec), endsAt(FIGURES[plan.id].frames, sec));
+    if (MAT_IDS.includes(plan.id)) {
+      armature.position.y += 0.004 - Math.min(...Object.values(skinLow()));
+      body.updateMatrixWorld(true);
+    }
+  }
 }
 
 export function frame(i: number): string {
   poseTime(cur!.plan, i / cur!.fps);
-  if (band) {
-    // the band runs from the anchor to the middle of the two hands
-    const to = wpos(B.middle_01_r).add(wpos(B.middle_01_l)).multiplyScalar(0.5);
-    const d = to.clone().sub(band.from);
-    band.mesh.position.copy(band.from).addScaledVector(d, 0.5);
-    band.mesh.quaternion.setFromUnitVectors(v(0, 1, 0), d.clone().normalize());
-    band.mesh.scale.set(1, d.length(), 1);
+  // one strand of the band to each hand
+  for (const b of bands) {
+    const h = wpos(B[`hand_${b.hand}`]);
+    const to = h.add(wpos(B[`middle_01_${b.hand}`]).sub(h).multiplyScalar(0.85));
+    const d = to.clone().sub(b.from);
+    b.mesh.position.copy(b.from).addScaledVector(d, 0.5);
+    b.mesh.quaternion.setFromUnitVectors(v(0, 1, 0), d.clone().normalize());
+    b.mesh.scale.set(1, d.length(), 1);
   }
   renderer.render(scene, camera);
   return renderer.domElement.toDataURL('image/png');
 }
 
-(window as unknown as { hf: unknown }).hf = { setup, frame };
+(window as unknown as { hf: unknown }).hf = { setup, frame, audit };
 
 export function debug(i: number) {
   poseTime(cur!.plan, i / cur!.fps);
@@ -747,3 +1048,9 @@ export function debug(i: number) {
   return { o, S, ANKLE_H, rest: Object.fromEntries(Object.entries(rest).map(([k, r]) => [k, { dir: r.dir.toArray().map((x) => +x.toFixed(2)), len: +r.len.toFixed(3) }])) };
 }
 (window as unknown as { hf: { debug?: unknown } }).hf.debug = debug;
+
+/** every bone at the current pose, for looking up names and positions */
+export function bones() {
+  return Object.fromEntries(Object.keys(B).map((k) => [k, wpos(B[k]).toArray().map((x) => +x.toFixed(3))]));
+}
+(window as unknown as { hf: { bones?: unknown } }).hf.bones = bones;
