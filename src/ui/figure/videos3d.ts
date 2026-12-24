@@ -23,4 +23,7 @@ export const FIGURE_VIDEOS: Record<string, [number, number]> = {
 /** name of the second view, where it is not the side */
 export const SECOND_VIEW: Record<string, string> = { arm_circles: 'Nhìn trước', archer_pushup: 'Nhìn trước', open_book: 'Nhìn từ trên' };
 
+/** exercises whose flat drawing is easy to misread, so only the 3D clips are shown */
+export const NO_DRAWING = new Set(['open_book']);
+
 export const FIGURE_VIDEO_CREDIT = 'Hình 3D do HeroFit dựng, mô hình người của Quaternius (CC0).';

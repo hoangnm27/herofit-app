@@ -7,7 +7,7 @@ import type { Exercise, Media } from '@/domain/types';
 import { localVideoUri, mediaQueue, useMediaStatus } from '@/state/offline-media';
 import { FIGURES } from './figure/animations';
 import { FigureView } from './figure/FigureView';
-import { FIGURE_VIDEO_CREDIT, FIGURE_VIDEOS, SECOND_VIEW } from './figure/videos3d';
+import { FIGURE_VIDEO_CREDIT, FIGURE_VIDEOS, NO_DRAWING, SECOND_VIEW } from './figure/videos3d';
 import { Icon, Row, Text } from './kit';
 import { C, R, S } from './theme';
 
@@ -68,7 +68,8 @@ export function ExerciseMedia({ exercise, height = 230 }: { exercise: Exercise; 
   const clips = FIGURE_VIDEOS[exercise.id] ?? [];
   if (!m && figure) {
     // the 3D clips first, the simple drawing last
-    const views = [...clips.map((c, k) => ({ clip: c, name: k === 0 ? '3D' : `3D, ${SECOND_VIEW[exercise.id] ?? 'Nhìn ngang'}` })), { clip: undefined, name: 'Hình vẽ' }];
+    const views: { clip?: number; name: string }[] = clips.map((c, k) => ({ clip: c, name: k === 0 ? '3D' : `3D, ${SECOND_VIEW[exercise.id] ?? 'Nhìn ngang'}` }));
+    if (!clips.length || !NO_DRAWING.has(exercise.id)) views.push({ name: 'Hình vẽ' });
     const cur = views[view % views.length];
     // a caption may open with the angle of the drawing ("Nhìn từ ..."); the 3D clips have their own angles
     const caption = cur.clip ? figure.caption?.replace(/^Nhìn từ [^.]+\.\s*/, '') : figure.caption;
